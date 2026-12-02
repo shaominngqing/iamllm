@@ -5,21 +5,18 @@
 iamllm 是单服务、客户端分离的自托管应用。Go 服务拥有全部业务状态；React 和 Flutter 只通过版本化 HTTP 契约访问它。
 
 ```text
-OpenAI / Claude / OpenCode / Gemini clients
-                    |
-            protocol adapters
-                    |
-          application services
-       queue · timeout · automation
-       auth · limits · device sessions
-                    |
-          repository interfaces
-                    |
-               SQLite WAL
-
-React console ── REST + SSE ──┐
-Flutter iOS/Android ──────────┘
+Model clients ─── vendor APIs ─┐
+React / Flutter ── Admin API ──┴─ httpapi → application → repository → SQLite WAL
 ```
+
+## 从源码追踪一次流式回复
+
+1. [服务入口](../../cmd/iamllm/main.go)打开 SQLite，把同一个 Store 传给请求服务 `Service` 和管理服务 `ControlService`，启动自动回复和 Webhook 后台任务，再注册 [HTTP 路由](../../internal/transport/httpapi/server.go)。
+2. 模型请求进入对应协议的 HTTP 处理函数。以 [Responses](../../internal/transport/httpapi/responses.go) 为例，[协议转换](../../internal/protocol/normalize.go)生成 `domain.RequestInput`，[Service.CreateRequest](../../internal/application/service.go) 匹配自动回复规则，[SQLite 仓储](../../internal/repository/sqlite/store.go)将请求和 `request.created` 事件写入同一事务。
+3. Web [收件箱](../../web/src/pages/inbox_page.tsx)和 Flutter [收件箱](../../mobile/lib/screens/inbox_screen.dart)通过管理端 SSE 收到事件后刷新队列。操作员在 [Web 会话详情](../../web/src/pages/conversation.tsx)或 [Flutter 会话详情](../../mobile/lib/screens/conversation_screen.dart)提交回复，[Admin API](../../internal/transport/httpapi/admin_conversations.go)接收分段文本和完成操作。
+4. 模型连接上的 [followTextStream](../../internal/transport/httpapi/stream.go) 按位置读取新增分段，协议处理函数将其编码为调用方期待的 SSE 事件。模型输出与管理端的队列通知走两条独立连接。
+
+修改设备登录、配对或令牌刷新时，从 [ControlService](../../internal/application/control.go)、[Web API 客户端](../../web/src/api.ts)和 [Flutter APIClient](../../mobile/lib/api_client.dart) 入手。Flutter 的设备凭据由 [SessionStore](../../mobile/lib/session_store.dart) 持久化。
 
 ## 为什么使用 Go + SQLite
 
@@ -32,7 +29,7 @@ Flutter iOS/Android ──────────┘
 
 ## 领域与状态
 
-所有厂商请求先归一化为 `domain.RequestInput`，再创建 `HumanRequest`。协议适配层不能自己实现等待、超时或自动回复。
+各协议的生成请求先归一化为 `domain.RequestInput`，再创建 `HumanRequest`。应用服务负责同步等待、超时结算和自动回复。HTTP 层负责在流式连接上跟踪进度并发送事件。
 
 请求状态只有：
 
@@ -40,7 +37,7 @@ Flutter iOS/Android ──────────┘
 - `answered`：文字或工具调用已完成。
 - `expired`：异步任务过期且没有可返回内容。
 
-人工 chunk 带调用端生成的 `chunk_id`。数据库对 `(request_id, chunk_id)` 建唯一索引，因此网络重试不会重复写入。首个 chunk 会获取 30 秒回答租约，后续 chunk 自动续租，降低网页和手机同时回答的风险。
+人工 chunk 带调用端生成的 `chunk_id`。数据库对 `(request_id, chunk_id)` 建唯一索引，因此网络重试不会重复写入。追加 chunk 时若传入 `operator_id`，服务会先为该操作员获取或续期 30 秒回答租约。
 
 ## 大上下文性能
 
@@ -50,13 +47,13 @@ Flutter iOS/Android ──────────┘
 - 工具名称、简短说明和参数数量；
 - 附件的受保护读取地址。
 
-完整 system prompt、工具 schema 和原始消息只有打开“原始上下文”时才读取，并支持 gzip。这避免 Codex/Claude Code 数十万字符的内部提示阻塞列表渲染。
+服务端从完整记录生成详情。客户端打开“原始上下文”时，才通过单独的接口下载完整 system prompt、工具 schema 和原始消息。该接口支持 gzip。
 
 ## 实时与恢复
 
 - 模型输出使用各厂商原生 SSE 事件。
 - 管理端事件使用 `/admin/api/v1/events`，事件 ID 单调递增。
-- Web 与 Flutter 在断线后使用 `Last-Event-ID` 续传，同时保留低频轮询兜底。
+- Web 与 Flutter 使用 `Last-Event-ID` 续接事件。Web 收件箱还会每 5 秒刷新队列。Flutter 收件箱随请求事件刷新，打开的会话详情每 2 秒检查更新。
 - 队列使用稳定游标分页，不使用会在并发插入时漂移的 offset。
 - 管理回复 chunk 幂等；草稿和已读状态由服务器统一保存，Web 与 Flutter 可无缝接力。
 

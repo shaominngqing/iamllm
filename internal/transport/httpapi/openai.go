@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"iamllm/internal/application"
@@ -103,15 +102,8 @@ func (server *Server) serveChatCompletion(writer http.ResponseWriter, request *h
 		return
 	}
 	answered, err := server.service.WaitForAnswer(request.Context(), humanRequest.ID)
-	if errors.Is(err, application.ErrResponseTimeout) {
-		writeOpenAIError(writer, http.StatusGatewayTimeout, "human_timeout", err.Error())
-		return
-	}
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return
-		}
-		server.internalError(writer, request, err)
+		server.handleWaitError(writer, request, err)
 		return
 	}
 	writeJSON(writer, http.StatusOK, chatCompletion(answered))
@@ -212,13 +204,4 @@ func streamChunk(
 		event["human_metadata"] = map[string]any{"answer_source": answerSource}
 	}
 	return event
-}
-
-func writeSSE(writer http.ResponseWriter, value any) {
-	if value == "[DONE]" {
-		_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-		return
-	}
-	payload, _ := json.Marshal(value)
-	_, _ = fmt.Fprintf(writer, "data: %s\n\n", payload)
 }

@@ -324,6 +324,18 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) bool {
 func writeAdminError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
+
+func (server *Server) handleWaitError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	if errors.Is(err, application.ErrResponseTimeout) {
+		server.writeProtocolError(w, r, 504, "human_timeout", err.Error())
+		return
+	}
+	server.internalError(w, r, err)
+}
+
 func (server *Server) writeProtocolError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	if r.URL.Path == "/v1/messages" || strings.HasPrefix(r.URL.Path, "/v1/messages/") {
 		writeJSON(w, status, map[string]any{"type": "error", "error": map[string]any{"type": code, "message": message}})

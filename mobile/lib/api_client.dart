@@ -57,28 +57,31 @@ class APIClient {
     String password,
   ) async {
     session.baseUrl = server.replaceAll(RegExp(r'/+$'), '');
-    final json = await _send(
-      '/admin/api/v1/auth/login',
-      method: 'POST',
-      body: {'username': username, 'password': password, ..._deviceMetadata},
-      auth: false,
-    );
-    final pair = TokenPair.fromJson(json);
-    await session.save(
-      server: session.baseUrl,
-      access: pair.access,
-      refresh: pair.refresh,
-      device: pair.device.id,
-    );
-    return pair;
+    return _authenticate('/admin/api/v1/auth/login', {
+      'username': username,
+      'password': password,
+    });
   }
 
   Future<TokenPair> pair(String server, String code) async {
     session.baseUrl = server.replaceAll(RegExp(r'/+$'), '');
+    return _authenticate('/admin/api/v1/auth/pair', {'code': code});
+  }
+
+  Future<void> refresh() async {
+    await _authenticate('/admin/api/v1/auth/refresh', {
+      'refresh_token': session.refreshToken,
+    });
+  }
+
+  Future<TokenPair> _authenticate(
+    String path,
+    Map<String, String> credentials,
+  ) async {
     final json = await _send(
-      '/admin/api/v1/auth/pair',
+      path,
       method: 'POST',
-      body: {'code': code, ..._deviceMetadata},
+      body: {...credentials, ..._deviceMetadata},
       auth: false,
     );
     final pair = TokenPair.fromJson(json);
@@ -89,22 +92,6 @@ class APIClient {
       device: pair.device.id,
     );
     return pair;
-  }
-
-  Future<void> refresh() async {
-    final json = await _send(
-      '/admin/api/v1/auth/refresh',
-      method: 'POST',
-      body: {'refresh_token': session.refreshToken, ..._deviceMetadata},
-      auth: false,
-    );
-    final pair = TokenPair.fromJson(json);
-    await session.save(
-      server: session.baseUrl,
-      access: pair.access,
-      refresh: pair.refresh,
-      device: pair.device.id,
-    );
   }
 
   Future<List<HumanRequest>> requests({String status = 'pending'}) async {
