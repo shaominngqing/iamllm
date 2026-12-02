@@ -107,7 +107,7 @@ func (server *Server) streamResponses(w http.ResponseWriter, r *http.Request, it
 	writeNamedSSE(w, "response.output_item.added", map[string]any{"type": "response.output_item.added", "output_index": outputIndex, "item": map[string]any{"id": messageID, "type": "message", "status": "in_progress", "role": "assistant", "content": []any{}}})
 	writeNamedSSE(w, "response.content_part.added", map[string]any{"type": "response.content_part.added", "item_id": messageID, "output_index": outputIndex, "content_index": 0, "part": map[string]any{"type": "output_text", "text": "", "annotations": []any{}}})
 	flusher.Flush()
-	current, err := server.followTextStream(r, item, func(value string) {
+	current, err := server.followTextStream(w, r, item, func(value string) {
 		writeNamedSSE(w, "response.output_text.delta", map[string]any{"type": "response.output_text.delta", "item_id": messageID, "output_index": 0, "content_index": 0, "delta": value})
 		flusher.Flush()
 	})
@@ -186,7 +186,7 @@ func (server *Server) streamAnthropic(w http.ResponseWriter, r *http.Request, it
 	writeNamedSSE(w, "message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": item.ID, "type": "message", "role": "assistant", "model": item.Model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil, "usage": map[string]any{"input_tokens": protocol.RoughTokens(item.Messages), "output_tokens": 0}}})
 	writeNamedSSE(w, "content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
 	flusher.Flush()
-	current, err := server.followTextStream(r, item, func(value string) {
+	current, err := server.followTextStream(w, r, item, func(value string) {
 		writeNamedSSE(w, "content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": value}})
 		flusher.Flush()
 	})
@@ -252,21 +252,21 @@ func (server *Server) geminiGenerate(w http.ResponseWriter, r *http.Request) {
 		server.handleWaitError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, protocol.GeminiResponse(answered))
+	writeJSON(w, 200, protocol.GeminiResponse(answered, true))
 }
 func (server *Server) streamGemini(w http.ResponseWriter, r *http.Request, item domain.HumanRequest) {
 	flusher, ok := startSSE(w)
 	if !ok {
 		return
 	}
-	current, err := server.followTextStream(r, item, func(value string) {
+	current, err := server.followTextStream(w, r, item, func(value string) {
 		writeSSE(w, map[string]any{"candidates": []any{map[string]any{"content": map[string]any{"role": "model", "parts": []any{map[string]any{"text": value}}}, "index": 0}}})
 		flusher.Flush()
 	})
 	if err != nil {
 		return
 	}
-	writeSSE(w, protocol.GeminiResponse(current))
+	writeSSE(w, protocol.GeminiResponse(current, false))
 	flusher.Flush()
 }
 
@@ -312,45 +312,57 @@ func (server *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 
-func (server *Server) followTextStream(r *http.Request, item domain.HumanRequest, send func(string)) (domain.HumanRequest, error) {
+func (server *Server) followTextStream(w http.ResponseWriter, r *http.Request, item domain.HumanRequest, send func(string)) (domain.HumanRequest, error) {
+	ctx := r.Context()
 	position := 0
 	lastClientTouch := time.Now()
-	timer := time.NewTimer(server.service.ResponseTimeout())
-	defer timer.Stop()
+	lastKeepalive := lastClientTouch
+	deadline := time.NewTimer(server.service.ResponseTimeout())
+	defer deadline.Stop()
 	ticker := time.NewTicker(server.service.PollInterval())
 	defer ticker.Stop()
 	for {
+		status, count, err := server.service.RequestProgress(ctx, item.ID)
+		if err != nil {
+			return item, err
+		}
+		if status == domain.StatusExpired {
+			return item, application.ErrResponseTimeout
+		}
+		if count > position {
+			chunks, err := server.service.ListChunks(ctx, item.ID, position)
+			if err != nil {
+				return item, err
+			}
+			for _, chunk := range chunks {
+				send(chunk.Content)
+				position = chunk.Position
+			}
+		}
+		if status == domain.StatusAnswered {
+			item, err = server.service.GetRequest(ctx, item.ID)
+			if err == nil && position == 0 && item.Answer != "" {
+				send(item.Answer)
+			}
+			return item, err
+		}
 		if time.Since(lastClientTouch) >= 5*time.Second {
-			_ = server.service.TouchClient(r.Context(), item.ID)
+			_ = server.service.TouchClient(ctx, item.ID)
 			lastClientTouch = time.Now()
 		}
-		current, err := server.service.GetRequest(r.Context(), item.ID)
-		if err != nil {
-			return current, err
-		}
-		chunks, err := server.service.ListChunks(r.Context(), item.ID, position)
-		if err != nil {
-			return current, err
-		}
-		for _, chunk := range chunks {
-			send(chunk.Content)
-			position = chunk.Position
-		}
-		if current.Status == domain.StatusAnswered {
-			if position == 0 && current.Answer != "" {
-				send(current.Answer)
-			}
-			return current, nil
+		if time.Since(lastKeepalive) >= 10*time.Second {
+			_, _ = fmt.Fprint(w, ": waiting for human response\n\n")
+			_ = http.NewResponseController(w).Flush()
+			lastKeepalive = time.Now()
 		}
 		select {
-		case <-r.Context().Done():
-			return current, r.Context().Err()
-		case <-timer.C:
-			settled, err := server.service.SettleTimeout(r.Context(), item.ID)
-			if err == nil && position == 0 && settled.Answer != "" {
-				send(settled.Answer)
+		case <-ctx.Done():
+			return item, ctx.Err()
+		case <-deadline.C:
+			_, err = server.service.SettleTimeout(ctx, item.ID)
+			if err != nil {
+				return item, err
 			}
-			return settled, err
 		case <-ticker.C:
 		}
 	}

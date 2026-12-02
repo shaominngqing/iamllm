@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"math/big"
+	"strings"
 	"time"
 
 	"iamllm/internal/domain"
@@ -130,14 +131,14 @@ func (service *Service) WaitForAnswer(
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		request, err := service.repository.GetRequest(ctx, requestID)
+		status, _, err := service.repository.RequestProgress(ctx, requestID)
 		if err != nil {
 			return domain.HumanRequest{}, err
 		}
-		if request.Status == domain.StatusAnswered {
-			return request, nil
+		if status == domain.StatusAnswered {
+			return service.repository.GetRequest(ctx, requestID)
 		}
-		if request.Status == domain.StatusExpired {
+		if status == domain.StatusExpired {
 			return domain.HumanRequest{}, ErrResponseTimeout
 		}
 		select {
@@ -204,6 +205,10 @@ func (service *Service) GetRequest(
 	return service.repository.GetRequest(ctx, requestID)
 }
 
+func (service *Service) RequestProgress(ctx context.Context, id string) (domain.RequestStatus, int, error) {
+	return service.repository.RequestProgress(ctx, id)
+}
+
 func (service *Service) ListRequests(
 	ctx context.Context,
 	status domain.RequestStatus,
@@ -228,11 +233,14 @@ func (service *Service) AppendChunk(
 	chunkID string,
 	content string,
 ) (domain.StreamChunk, bool, error) {
-	idle := service.options.StreamIdle
-	if idle <= 0 {
-		idle = 2 * time.Minute
+	return service.repository.AppendChunk(ctx, requestID, chunkID, content, service.streamIdle())
+}
+
+func (service *Service) streamIdle() time.Duration {
+	if service.options.StreamIdle > 0 {
+		return service.options.StreamIdle
 	}
-	return service.repository.AppendChunk(ctx, requestID, chunkID, content, idle)
+	return 2 * time.Minute
 }
 
 func (service *Service) CompleteRequest(
@@ -297,11 +305,20 @@ func (service *Service) processAutoReplies(ctx context.Context) error {
 		return err
 	}
 	for _, item := range items {
-		chunks := splitChunks(item.AutoReplyText, service.options.StreamChunkChars)
+		remaining := item.AutoReplyText
+		if item.StreamChunkCount > 0 {
+			saved, err := service.ListChunks(ctx, item.ID, 0)
+			if err != nil {
+				return err
+			}
+			for _, chunk := range saved {
+				remaining = strings.TrimPrefix(remaining, chunk.Content)
+			}
+		}
+		chunks := splitChunks(remaining, service.options.StreamChunkChars)
 		for index, chunk := range chunks {
-			chunkID := item.ID + "-auto-" + time.Now().Format("150405.000000")
-			if _, _, err := service.AppendChunk(ctx, item.ID, chunkID, chunk); err != nil {
-				break
+			if err := service.repository.AppendAutoChunk(ctx, item.ID, item.StreamChunkCount+index+1, chunk, service.streamIdle()); err != nil {
+				return err
 			}
 			if index < len(chunks)-1 {
 				select {
@@ -311,8 +328,8 @@ func (service *Service) processAutoReplies(ctx context.Context) error {
 				}
 			}
 		}
-		if len(chunks) > 0 {
-			_, _ = service.repository.CompleteRequest(ctx, item.ID, "automation")
+		if _, err := service.repository.CompleteRequest(ctx, item.ID, "automation"); err != nil {
+			return err
 		}
 	}
 	return nil

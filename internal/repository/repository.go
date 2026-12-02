@@ -19,9 +19,11 @@ var (
 type RequestRepository interface {
 	CreateRequest(context.Context, domain.HumanRequest) error
 	GetRequest(context.Context, string) (domain.HumanRequest, error)
+	RequestProgress(context.Context, string) (domain.RequestStatus, int, error)
 	ListRequests(context.Context, domain.RequestStatus, int, int64, string) ([]domain.HumanRequest, error)
 	ListChunks(context.Context, string, int) ([]domain.StreamChunk, error)
 	AppendChunk(context.Context, string, string, string, time.Duration) (domain.StreamChunk, bool, error)
+	AppendAutoChunk(context.Context, string, int, string, time.Duration) error
 	CompleteRequest(context.Context, string, string) (domain.HumanRequest, error)
 	AnswerRequest(context.Context, string, string, string) (domain.HumanRequest, error)
 	AnswerResponse(context.Context, string, *domain.ResponseMessage, string) (domain.HumanRequest, error)

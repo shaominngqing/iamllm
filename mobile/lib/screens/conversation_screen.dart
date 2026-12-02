@@ -34,6 +34,7 @@ class _ConversationState extends State<ConversationScreen> {
       sendState = 'idle',
       failedAction = '',
       failedContent = '',
+      failedChunkId = '',
       optimisticChunk = '',
       lastSavedDraft = '';
   Timer? timer, draftTimer;
@@ -92,7 +93,8 @@ class _ConversationState extends State<ConversationScreen> {
 
   void scheduleDraft() {
     if (!draftReady || closing) return;
-    if (sendState == 'failed') {
+    if (sendState == 'failed' &&
+        (failedAction != 'chunk' || text.text != failedContent)) {
       setState(() {
         sendState = 'idle';
         failedAction = '';
@@ -168,8 +170,8 @@ class _ConversationState extends State<ConversationScreen> {
   Future<void> sendChunk([String? retryValue]) async {
     final current = item;
     if (busy || current == null) return;
-    final value = (retryValue ?? text.text).trim();
-    if (value.isEmpty) {
+    final value = retryValue ?? text.text;
+    if (value.trim().isEmpty) {
       if (current.streamChunkCount == 0) {
         snack('第一下空白不会结束——模型只是眨了眨眼。');
       } else {
@@ -177,6 +179,9 @@ class _ConversationState extends State<ConversationScreen> {
       }
       return;
     }
+    final chunkId = failedAction == 'chunk' && value == failedContent
+        ? failedChunkId
+        : 'mobile-${DateTime.now().microsecondsSinceEpoch}';
     setState(() {
       busy = true;
       sendState = 'sending';
@@ -184,11 +189,8 @@ class _ConversationState extends State<ConversationScreen> {
       optimisticChunk = value;
     });
     try {
-      await widget.api.sendChunk(
-        widget.id,
-        'mobile-${DateTime.now().microsecondsSinceEpoch}',
-        value,
-      );
+      await widget.api.sendChunk(widget.id, chunkId, value);
+      if (!mounted) return;
       lastSavedDraft = '';
       text.clear();
       if (mounted)
@@ -204,6 +206,7 @@ class _ConversationState extends State<ConversationScreen> {
           sendState = 'failed';
           failedAction = 'chunk';
           failedContent = value;
+          failedChunkId = chunkId;
         });
     } finally {
       if (mounted && !closing) setState(() => busy = false);

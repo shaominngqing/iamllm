@@ -46,13 +46,13 @@ func AnthropicResponse(item domain.HumanRequest) map[string]any {
 	return map[string]any{"id": item.ID, "type": "message", "role": "assistant", "model": item.Model, "content": content, "stop_reason": stop, "stop_sequence": nil, "usage": map[string]any{"input_tokens": RoughTokens(item.Messages), "output_tokens": max(1, len([]rune(message.Text()))/4)}, "human_metadata": map[string]any{"answer_source": item.AnswerSource}}
 }
 
-func GeminiResponse(item domain.HumanRequest) map[string]any {
+func GeminiResponse(item domain.HumanRequest, includeText bool) map[string]any {
 	message := item.Response
 	if message == nil {
 		message = domain.TextResponse(item.Answer)
 	}
 	parts := []any{}
-	if text := message.Text(); text != "" {
+	if text := message.Text(); includeText && text != "" {
 		parts = append(parts, map[string]any{"text": text})
 	}
 	for _, call := range message.ToolCalls {

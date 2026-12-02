@@ -235,6 +235,16 @@ func (store *Store) GetRequest(ctx context.Context, requestID string) (domain.Hu
 	return request, nil
 }
 
+func (store *Store) RequestProgress(ctx context.Context, id string) (domain.RequestStatus, int, error) {
+	var status domain.RequestStatus
+	var count int
+	err := store.database.QueryRowContext(ctx, "SELECT status, stream_chunk_count FROM human_requests WHERE id = ?", id).Scan(&status, &count)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, repository.ErrNotFound
+	}
+	return status, count, err
+}
+
 func (store *Store) ListRequests(
 	ctx context.Context,
 	status domain.RequestStatus,
@@ -444,7 +454,16 @@ func (store *Store) AppendChunk(
 	content string,
 	idleTimeout time.Duration,
 ) (domain.StreamChunk, bool, error) {
-	content = strings.TrimSpace(content)
+	return store.appendChunk(ctx, requestID, chunkID, content, idleTimeout, false)
+}
+
+func (store *Store) AppendAutoChunk(ctx context.Context, requestID string, position int, content string, idleTimeout time.Duration) error {
+	chunkID := fmt.Sprintf("%s-auto-%d", requestID, position)
+	_, _, err := store.appendChunk(ctx, requestID, chunkID, content, idleTimeout, true)
+	return err
+}
+
+func (store *Store) appendChunk(ctx context.Context, requestID, chunkID, content string, idleTimeout time.Duration, automatic bool) (domain.StreamChunk, bool, error) {
 	if content == "" {
 		return domain.StreamChunk{}, false, errors.New("stream chunk must not be empty")
 	}
@@ -497,11 +516,11 @@ func (store *Store) AppendChunk(
 	err = transaction.QueryRowContext(ctx, `
 		UPDATE human_requests
 		SET stream_chunk_count = stream_chunk_count + 1,
-			updated_at = ?, expires_at = ?, auto_reply_due_at = NULL,
+			updated_at = ?, expires_at = ?, auto_reply_due_at = CASE WHEN ? THEN auto_reply_due_at END,
 			draft_text = NULL, draft_updated_at = NULL, draft_device_id = NULL
 		WHERE id = ? AND status = 'pending'
 		RETURNING stream_chunk_count
-	`, now.UnixMilli(), now.Add(idleTimeout).Unix(), requestID).Scan(&position)
+	`, now.UnixMilli(), now.Add(idleTimeout).Unix(), automatic, requestID).Scan(&position)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.StreamChunk{}, false, repository.ErrNotPending
 	}
@@ -588,7 +607,7 @@ func (store *Store) CompleteRequest(
 	result, err := transaction.ExecContext(ctx, `
 		UPDATE human_requests
 		SET status = 'answered', answer = ?, response_json = ?, answered_at = ?,
-			updated_at = ?, answer_source = ?, claim_owner = NULL, claim_expires_at = NULL,
+			updated_at = ?, answer_source = ?, auto_reply_due_at = NULL, claim_owner = NULL, claim_expires_at = NULL,
 			draft_text = NULL, draft_updated_at = NULL, draft_device_id = NULL,
 			read_at = COALESCE(read_at, ?)
 		WHERE id = ? AND status = 'pending'

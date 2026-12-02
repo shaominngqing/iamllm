@@ -4,6 +4,8 @@ import 'package:iamllm_mobile/api_client.dart';
 import 'package:iamllm_mobile/design.dart';
 import 'package:iamllm_mobile/models.dart';
 import 'package:iamllm_mobile/screens/home_shell.dart';
+import 'package:iamllm_mobile/screens/conversation_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iamllm_mobile/screens/login_screen.dart';
 import 'package:iamllm_mobile/session_store.dart';
 
@@ -91,6 +93,27 @@ void main() {
     expect(find.text('灵魂在线'), findsNothing);
   });
 
+  testWidgets('retrying a chunk keeps its id and whitespace', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _FakeAPI();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: iamllmTheme(),
+        home: ConversationScreen(api: api, id: api.sample.id),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ' hello ');
+    await tester.tap(find.byTooltip('发送一段'));
+    await tester.pump();
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    expect(api.chunks.length, 2);
+    expect(api.chunks.first.$2, ' hello ');
+    expect(api.chunks.last, api.chunks.first);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('completing an answer closes without a transient error', (
     tester,
   ) async {
@@ -159,6 +182,14 @@ class _FakeAPI extends APIClient {
   Future<List<QuickReply>> quickReplies({bool all = false}) async => [
     QuickReply(id: 'quick_1', title: '收到', content: '收到，我先看一下。'),
   ];
+
+  final chunks = <(String, String)>[];
+
+  @override
+  Future<void> sendChunk(String id, String chunkId, String content) async {
+    chunks.add((chunkId, content));
+    if (chunks.length == 1) throw Exception('response lost');
+  }
 
   @override
   Future<void> complete(String id) async {}

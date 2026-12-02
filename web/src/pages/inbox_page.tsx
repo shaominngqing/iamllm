@@ -7,39 +7,42 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
   const [items, setItems] = useState<RequestItem[]>([]),
     [selected, setSelected] = useState(""),
     [detail, setDetail] = useState<RequestItem | null>(null),
+    [detailVersion, refreshDetail] = useState(0),
     [filter, setFilter] = useState("pending"),
     [search, setSearch] = useState(""),
     [notice, setNotice] = useState(""),
     [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
       typeof Notification === "undefined" ? "unsupported" : Notification.permission,
     );
-  const busy = useRef(false);
+  const listRequest = useRef<AbortController | null>(null);
   async function load(quiet = false) {
-    if (busy.current) return;
-    busy.current = true;
+    if (listRequest.current) return;
+    const controller = new AbortController();
+    listRequest.current = controller;
     try {
       const data = await api.request<{ items: RequestItem[]; total: number }>(
         `/admin/api/v1/requests?status=${filter}&limit=200`,
+        { signal: controller.signal },
       );
       setItems(data.items);
       if (filter === "pending") onPending(data.total);
-      if (!selected && data.items[0]) setSelected(data.items[0].id);
-      if (
-        selected &&
-        !data.items.some((x) => x.id === selected) &&
-        data.items[0]
-      )
-        setSelected(data.items[0].id);
+      setSelected((current) =>
+        data.items.some((item) => item.id === current) ? current : data.items[0]?.id || "",
+      );
     } catch (e) {
-      if (!quiet) setNotice(e instanceof Error ? e.message : "加载失败");
+      if (!quiet && !controller.signal.aborted) setNotice(e instanceof Error ? e.message : "加载失败");
     } finally {
-      busy.current = false;
+      if (listRequest.current === controller) listRequest.current = null;
     }
   }
   useEffect(() => {
     load();
     const timer = setInterval(() => load(true), 5000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      listRequest.current?.abort();
+      listRequest.current = null;
+    };
   }, [filter]);
   useEffect(() => {
     if (!selected) {
@@ -55,11 +58,13 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
         body: "{}",
       }).catch(() => {});
     }
+    const controller = new AbortController();
     api
-      .request<RequestItem>(`/admin/api/v1/requests/${selected}`)
+      .request<RequestItem>(`/admin/api/v1/requests/${selected}`, { signal: controller.signal })
       .then(setDetail)
-      .catch((e) => setNotice(e.message));
-  }, [selected]);
+      .catch((e) => { if (!controller.signal.aborted) setNotice(e.message); });
+    return () => controller.abort();
+  }, [selected, detailVersion]);
   useEffect(() => {
     let closed = false;
     const controller = new AbortController();
@@ -124,12 +129,9 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
                 } catch {}
               }
             }
-            if (events.some((event) => event.includes("request."))) {
+            if (!closed && events.some((event) => event.includes("request."))) {
               await load(true);
-              if (selected)
-                api
-                  .request<RequestItem>(`/admin/api/v1/requests/${selected}`)
-                  .then(setDetail);
+              if (!closed) refreshDetail((version) => version + 1);
             }
           }
         } catch {
@@ -142,7 +144,7 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
       closed = true;
       controller.abort();
     };
-  }, [selected, filter]);
+  }, [filter]);
   const unread = items.filter((item) => !item.read_at).length;
   useEffect(() => {
     document.title = unread > 0 ? `(${unread}) iamllm` : "iamllm";
@@ -237,14 +239,11 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
           )}
         </div>
         <div className="conversation">
-          {detail ? (
+          {detail && detail.id === selected ? (
             <Conversation
               item={detail}
-              refresh={() =>
-                api
-                  .request<RequestItem>(`/admin/api/v1/requests/${detail.id}`)
-                  .then(setDetail)
-              }
+              key={detail.id}
+              refresh={() => refreshDetail((version) => version + 1)}
               onDone={() => {
                 setSelected("");
                 load();
@@ -283,7 +282,7 @@ function Conversation({
     [sent, setSent] = useState(item.stream_chunk_count || 0),
     [busy, setBusy] = useState(false),
     [sendState, setSendState] = useState<"idle" | "sending" | "sent" | "failed">("idle"),
-    [failedAction, setFailedAction] = useState<{ kind: "chunk" | "complete" | "direct"; content?: string } | null>(null),
+    [failedAction, setFailedAction] = useState<{ kind: "chunk"; content: string; id: string } | { kind: "complete" | "direct" } | null>(null),
     [optimisticChunk, setOptimisticChunk] = useState(""),
     [nearBottom, setNearBottom] = useState(true),
     [newBelow, setNewBelow] = useState(false),
@@ -374,8 +373,9 @@ function Conversation({
     }
   }
   async function chunk(retryContent?: string) {
-    const value = (retryContent ?? text).trim();
-    if (!value) {
+    if (busy) return;
+    const value = retryContent ?? text;
+    if (!value.trim()) {
       if (sent === 0) {
         notify("第一下空回车不会结束——模型只是眨了眨眼。");
         return;
@@ -383,15 +383,16 @@ function Conversation({
       await complete();
       return;
     }
+    const id = failedAction?.kind === "chunk" && failedAction.content === value ? failedAction.id : crypto.randomUUID();
     setBusy(true);
     setSendState("sending");
     setFailedAction(null);
     setOptimisticChunk(value);
     try {
-      await api.request(`/admin/api/v1/requests/${item.id}/chunks`, {
+      const result = await api.request<{ chunk: { position: number } }>(`/admin/api/v1/requests/${item.id}/chunks`, {
         method: "POST",
         body: JSON.stringify({
-          chunk_id: crypto.randomUUID(),
+          chunk_id: id,
           content: value,
           operator_id: operator,
         }),
@@ -399,13 +400,13 @@ function Conversation({
       setText("");
       lastSavedDraft.current = "";
       setOptimisticChunk("");
-      setSent((v) => v + 1);
+      setSent((count) => Math.max(count, result.chunk.position));
       setSendState("sent");
       refresh();
     } catch (e) {
       setOptimisticChunk("");
       setSendState("failed");
-      setFailedAction({ kind: "chunk", content: value });
+      setFailedAction({ kind: "chunk", content: value, id });
     } finally {
       setBusy(false);
     }

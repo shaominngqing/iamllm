@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"iamllm/internal/application"
 	"iamllm/internal/domain"
@@ -159,74 +158,28 @@ func (server *Server) streamChatCompletion(
 	writeSSE(writer, streamChunk(humanRequest, map[string]any{"role": "assistant"}, nil, ""))
 	flusher.Flush()
 
-	position := 0
-	lastKeepalive := time.Now()
-	lastClientTouch := time.Now()
-	timeout := time.NewTimer(server.service.ResponseTimeout())
-	defer timeout.Stop()
-	ticker := time.NewTicker(server.service.PollInterval())
-	defer ticker.Stop()
-	for {
-		if time.Since(lastClientTouch) >= 5*time.Second {
-			_ = server.service.TouchClient(request.Context(), humanRequest.ID)
-			lastClientTouch = time.Now()
-		}
-		current, err := server.service.GetRequest(request.Context(), humanRequest.ID)
-		if err != nil {
-			server.logger.Error("stream request lookup failed", "request_id", humanRequest.ID, "error", err)
-			return
-		}
-		chunks, err := server.service.ListChunks(request.Context(), humanRequest.ID, position)
-		if err != nil {
-			server.logger.Error("stream chunk lookup failed", "request_id", humanRequest.ID, "error", err)
-			return
-		}
-		for _, chunk := range chunks {
-			writeSSE(writer, streamChunk(current, map[string]any{"content": chunk.Content}, nil, ""))
-			position = chunk.Position
-			flusher.Flush()
-		}
-		if current.Status == domain.StatusAnswered {
-			if position == 0 && current.Answer != "" {
-				writeSSE(writer, streamChunk(current, map[string]any{"content": current.Answer}, nil, ""))
-			}
-			finish := "stop"
-			if current.Response != nil && len(current.Response.ToolCalls) > 0 {
-				writeSSE(writer, streamChunk(current, map[string]any{"tool_calls": indexedToolCalls(current.Response.ToolCalls)}, nil, ""))
-				finish = "tool_calls"
-			}
-			writeSSE(writer, streamChunk(current, map[string]any{}, &finish, current.AnswerSource))
+	current, err := server.followTextStream(writer, request, humanRequest, func(content string) {
+		writeSSE(writer, streamChunk(humanRequest, map[string]any{"content": content}, nil, ""))
+		flusher.Flush()
+	})
+	if err != nil {
+		if errors.Is(err, application.ErrResponseTimeout) {
+			writeSSE(writer, map[string]any{"error": map[string]any{"type": "human_timeout", "message": err.Error()}})
 			writeSSE(writer, "[DONE]")
 			flusher.Flush()
-			return
+		} else if !errors.Is(err, context.Canceled) {
+			server.logger.Error("stream request failed", "request_id", humanRequest.ID, "error", err)
 		}
-		if time.Since(lastKeepalive) >= 10*time.Second {
-			_, _ = fmt.Fprint(writer, ": waiting for human response\n\n")
-			flusher.Flush()
-			lastKeepalive = time.Now()
-		}
-		select {
-		case <-request.Context().Done():
-			return
-		case <-timeout.C:
-			settled, settleErr := server.service.SettleTimeout(request.Context(), humanRequest.ID)
-			if settleErr != nil {
-				writeSSE(writer, map[string]any{"error": map[string]any{"type": "human_timeout", "message": settleErr.Error()}})
-				writeSSE(writer, "[DONE]")
-				flusher.Flush()
-				return
-			}
-			if position == 0 && settled.Answer != "" {
-				writeSSE(writer, streamChunk(settled, map[string]any{"content": settled.Answer}, nil, ""))
-			}
-			finish := "stop"
-			writeSSE(writer, streamChunk(settled, map[string]any{}, &finish, settled.AnswerSource))
-			writeSSE(writer, "[DONE]")
-			flusher.Flush()
-			return
-		case <-ticker.C:
-		}
+		return
 	}
+	finish := "stop"
+	if current.Response != nil && len(current.Response.ToolCalls) > 0 {
+		writeSSE(writer, streamChunk(current, map[string]any{"tool_calls": indexedToolCalls(current.Response.ToolCalls)}, nil, ""))
+		finish = "tool_calls"
+	}
+	writeSSE(writer, streamChunk(current, map[string]any{}, &finish, current.AnswerSource))
+	writeSSE(writer, "[DONE]")
+	flusher.Flush()
 }
 
 func indexedToolCalls(calls []domain.ToolCall) []any {
