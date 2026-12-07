@@ -13,7 +13,7 @@
 
 ## 本地环境
 
-需要 Go 1.25、Node.js 22 和 Flutter stable：
+需要 Go 1.25、Node.js 22 和 Flutter 3.41.4：
 
 ```bash
 cp .env.example .env

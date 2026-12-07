@@ -13,7 +13,7 @@ Thank you for helping make CloseAI better. The project favors software that one 
 
 ## Local environment
 
-Go 1.25, Node.js 22, and Flutter stable are required:
+Go 1.25, Node.js 22, and Flutter 3.41.4 are required:
 
 ```bash
 cp .env.example .env

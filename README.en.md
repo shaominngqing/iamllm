@@ -201,7 +201,7 @@ See [Operations](docs/en/operations.md) for backup, restore, upgrades, SSE proxy
 
 ## Local development
 
-Requires Go 1.25, Node.js 22, and Flutter stable:
+Requires Go 1.25, Node.js 22, and Flutter 3.41.4:
 
 ```bash
 cp .env.example .env
