@@ -11,6 +11,8 @@ The app has four workspaces:
 - **API keys:** request a managed key, set limits, view it once, and revoke it later.
 - **Service:** inspect health, edit public identity, and review or revoke administrator devices.
 
+CI builds the Android APK with Flutter 3.41.4 and JDK 21.
+
 ```bash
 flutter pub get
 flutter analyze

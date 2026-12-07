@@ -11,6 +11,8 @@ Flutter 管理端，一套代码运行于 iOS 和 Android。它只通过 closeai
 - API 密钥：申请独立密钥、设置额度、一次性查看并随时撤销；
 - 服务：查看运行状态、编辑公开资料、检查和撤销管理设备。
 
+CI 使用 Flutter 3.41.4 和 JDK 21 构建 Android APK。
+
 ```bash
 flutter pub get
 flutter analyze
