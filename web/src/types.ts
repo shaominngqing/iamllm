@@ -1,4 +1,4 @@
-export type Page = "inbox" | "keys" | "automation" | "connect" | "settings";
+export type Page = "analytics" | "inbox" | "keys" | "automation" | "connect" | "settings";
 
 export type RequestItem = {
   id: string;
@@ -13,6 +13,8 @@ export type RequestItem = {
   attachment_count: number;
   stream_chunk_count: number;
   answer?: string;
+  answer_source?: string;
+  response?: {content:string | Part[] | null};
   claim_owner?: string;
   messages?: Message[];
   raw_messages?: Message[];
@@ -26,12 +28,14 @@ export type RequestItem = {
 };
 
 export type Message = {
+  name?: string;
   role: string;
   content: string | Part[] | null;
   tool_calls?: unknown[];
 };
 
 export type Part = {
+  filename?:string;
   type: string;
   text?: string;
   image_url?: string | { url: string };
@@ -108,4 +112,20 @@ export type AdminDeviceItem = {
   updated_at: number;
   last_seen_at?: number;
   revoked_at?: number;
+};
+
+export type Analytics = {
+  days: number;
+  timezone: string;
+  start: string;
+  as_of: string;
+  requests: number;
+  visitors: number;
+  returning_visitors: number;
+  unidentified_guest_requests: number;
+  first_reply_samples: number;
+  median_first_reply_ms: number | null;
+  outcomes: Record<string, number>;
+  sources: Record<string, number>;
+  trend: { start: string; requests: number; visitors: number; unidentified_guest_requests: number }[];
 };

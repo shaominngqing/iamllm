@@ -162,7 +162,7 @@ function SecretCard({
     c.fillRect(0, 0, 1200, 760);
     c.fillStyle = "#dfff72";
     c.font = "700 64px system-ui";
-    c.fillText("iamllm", 70, 105);
+    c.fillText("CloseAI", 70, 105);
     c.fillStyle = "#f5f7f2";
     c.font = "700 40px system-ui";
     c.fillText("接入这位真人模型", 70, 175);
@@ -181,7 +181,7 @@ function SecretCard({
     c.font = "22px system-ui";
     c.fillText("OpenAI · Claude Code · OpenCode · Gemini", 70, 690);
     const a = document.createElement("a");
-    a.download = "iamllm-access.png";
+    a.download = "closeai-access.png";
     a.href = canvas.toDataURL("image/png");
     a.click();
   }

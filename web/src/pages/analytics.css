@@ -1,0 +1,32 @@
+.analyticsPage { max-width:1480px; margin:0 auto; padding-bottom:38px; color:#25312d }
+.analyticsHead,.analyticsControls,.analyticsPanelHead,.analyticsSwitch,.analyticsReadout {display:flex;align-items:center}
+.analyticsHead,.analyticsPanelHead {justify-content:space-between;gap:14px}
+.analyticsHead {margin:6px 0 26px}.analyticsHead h1 {margin:0;font-size:30px;letter-spacing:-.05em}.analyticsHead p,.analyticsPage footer,.analyticsNote {color:#59645f;font-size:12px;line-height:1.65}.analyticsHead p {margin:7px 0 0; font-variant-numeric:tabular-nums}
+.analyticsControls {gap:10px}.analyticsSwitch {background:#edf0ee;border:1px solid #dce2de;border-radius:10px;padding:3px;gap:2px}
+.analyticsSwitch button,.analyticsRefresh {border:0;border-radius:7px;font:inherit;font-size:12px;background:transparent;color:#4c5852;padding:7px 13px;cursor:pointer}
+.analyticsSwitch button[aria-pressed=true] {background:white;color:#29342e;box-shadow:0 1px 4px #15231b23;font-weight:700}
+.analyticsRefresh {background:#fff;border:1px solid #dce2de;display:grid;place-items:center;padding:8px}
+.analyticsMetrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 22px;padding:21px 0;background:#fff;border-block:1px solid #dee5e0}
+.analyticsMetrics>div {padding:0 clamp(10px,2.1vw,30px);border-left:1px solid #e3e7e4}.analyticsMetrics>div:first-child{border-left:0}.analyticsMetrics dt {font-size:13px;font-weight:650}.analyticsMetrics dd {margin:7px 0 3px;font-size:clamp(26px,2.65vw,41px);font-weight:640;line-height:1.18;letter-spacing:-.05em;color:#252e2a}
+.analyticsMetrics small,.analyticsList small,.analyticsSources small {color:#59645f;font-size:12px}
+.analyticsGrid {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:16px}
+.analyticsPlot,.analyticsPanel {min-width:0;border:1px solid #dce3df;border-radius:16px;background:white;padding:clamp(16px,1.7vw,26px)}
+.analyticsPlot {background:#f4f4fd;border-color:#dcdcf0}.analyticsPage h2 {margin:0;font-size:18px;letter-spacing:-.035em}
+.analyticsPage dd,.analyticsReadout b,.analyticsList b,.analyticsSources b,.analyticsAxis,.analyticsTicks {font-variant-numeric:tabular-nums}
+.analyticsSwitch.small {background:#e7e7f4;border-color:transparent}.analyticsSwitch.small button {padding:4px 10px}
+.analyticsReadout {gap:7px;flex-wrap:wrap;color:#514e74;font-size:12px;min-height:36px;margin:12px 0 11px}.analyticsReadout span {padding-right:5px}.analyticsReadout b {font-size:23px;color:#41377b}.analyticsReadout small{font-size:11px}
+.analyticsChart {display:flex;height:137px}.analyticsAxis {display:flex;flex-direction:column;justify-content:space-between;text-align:right;padding-right:7px;width:39px;flex:none;font-size:10px;color:#62637d}
+.analyticsBars {display:flex;flex:1;min-width:0;align-items:stretch;background:linear-gradient(to bottom,#d9d9e9 1px,transparent 1px) top/100% 50%;border-bottom:1px solid #d3d3e4}
+.analyticsBars button {display:flex;align-items:flex-end;justify-content:center;border:0;background:transparent;padding:0;min-width:0;flex:1;cursor:pointer}
+.analyticsBars i {display:block;min-height:2px;width:60%;max-width:38px;border-radius:3px 3px 0 0;background:#9b97d3}.analyticsBars button[aria-pressed=true] i {background:#5a50a0}
+.analyticsPage button:focus-visible {outline:2px solid #4e4594;outline-offset:2px}
+.analyticsTicks{display:flex;margin:7px 0 0 39px;height:14px;color:#65657a;font-size:10px}.analyticsTicks span{flex:1;min-width:0;text-align:center;white-space:nowrap}.analyticsTicks span:last-child {direction:rtl}
+.analyticsNote {margin:13px 0 0}.analyticsBand {margin:22px 0 16px;display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;background:#eff2ef}
+.analyticsList,.analyticsSources {padding:0;margin:0;list-style:none}.analyticsList li,.analyticsSources li {display:grid;align-items:center;gap:10px;padding:8px 0}
+.analyticsList li {grid-template-columns:1fr auto 44px}.analyticsList li>span {display:flex;align-items:center;gap:9px}.analyticsList i {width:8px;height:8px;border-radius:50%}
+.analyticsList li,.analyticsSources li,.visitors dt {font-size:13px}.analyticsList small,.analyticsSources small,.analyticsSources b {text-align:right}
+.analyticsSources {margin-top:17px}.analyticsSources li{grid-template-columns:minmax(80px,1fr) minmax(45px,1.6fr) auto 42px}.analyticsSources li>div {height:6px;border-radius:3px;background:#edf0ed;overflow:hidden}.analyticsSources i {display:block;height:100%;background:#708879}
+.visitors dl {display:flex;gap:38px;margin:17px 0 0}.visitors dd {margin:5px 0 0;font-size:25px;font-weight:650}
+.analyticsPage footer {margin-top:18px;font-size:11px}.analyticsError{color:#913c33;font-size:13px;padding:12px}.analyticsError button {color:inherit}
+@media(max-width:850px){.analyticsGrid{grid-template-columns:minmax(0,1.4fr) minmax(210px,1fr)}.analyticsMetrics small{font-size:11px}}
+@media(max-width:680px){.analyticsHead{flex-wrap:wrap;gap:12px;margin:2px 0 16px}.analyticsHead h1{font-size:25px}.analyticsControls{margin-left:auto}.analyticsMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0;padding-block:15px}.analyticsMetrics>div:nth-child(3){border-left:0}.analyticsGrid{grid-template-columns:1fr;gap:12px}.analyticsMetrics dd{font-size:27px}.analyticsPlot,.analyticsPanel{padding:16px}.analyticsSwitch button{padding:6px 9px}.analyticsChart{height:125px}.analyticsPage footer{padding-bottom:16px}.analyticsTicks{margin-right:5px}}

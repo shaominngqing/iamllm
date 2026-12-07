@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 func (server *Server) createJob(w http.ResponseWriter, r *http.Request) {

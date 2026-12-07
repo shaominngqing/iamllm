@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 func (store *Store) EnsureProfile(ctx context.Context, displayName string) error {

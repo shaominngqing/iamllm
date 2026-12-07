@@ -1,0 +1,28 @@
+{
+  "name": "closeai-promo-video",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "tts": "node scripts/generate-auralang-tts.mjs",
+    "audio": "node scripts/generate-audio.mjs",
+    "render:preview": "remotion render src/index.ts CloseAILaunch out/closeai-launch-v6-voice-only-preview.mp4 --codec=h264 --crf=20 --scale=0.5 --pixel-format=yuv420p --overwrite",
+    "render": "remotion render src/index.ts CloseAILaunch out/closeai-launch-v6-voice-only-1080p.mp4 --codec=h264 --crf=16 --pixel-format=yuv420p --overwrite",
+    "still": "remotion still src/index.ts CloseAILaunch out/poster-v5.png --frame=60 --overwrite"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.518",
+    "@remotion/media": "4.0.518",
+    "qrcode": "1.5.4",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "remotion": "4.0.518",
+    "ws": "8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.3.0",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.2"
+  }
+}

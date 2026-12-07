@@ -2,7 +2,7 @@
 
 [English](../en/architecture.md) · [简体中文](architecture.md)
 
-iamllm 是单服务、客户端分离的自托管应用。Go 服务拥有全部业务状态；React 和 Flutter 只通过版本化 HTTP 契约访问它。
+CloseAI 是单服务、客户端分离的自托管应用。Go 服务拥有全部业务状态；React 和 Flutter 只通过版本化 HTTP 契约访问它。
 
 ```text
 Model clients ─── vendor APIs ─┐
@@ -11,7 +11,7 @@ React / Flutter ── Admin API ──┴─ httpapi → application → reposi
 
 ## 从源码追踪一次流式回复
 
-1. [服务入口](../../cmd/iamllm/main.go)打开 SQLite，把同一个 Store 传给请求服务 `Service` 和管理服务 `ControlService`，启动自动回复和 Webhook 后台任务，再注册 [HTTP 路由](../../internal/transport/httpapi/server.go)。
+1. [服务入口](../../cmd/closeai/main.go)打开 SQLite，把同一个 Store 传给请求服务 `Service` 和管理服务 `ControlService`，启动自动回复及已配置的 Webhook、APNs 通知任务，再注册 [HTTP 路由](../../internal/transport/httpapi/server.go)。
 2. 模型请求进入对应协议的 HTTP 处理函数。以 [Responses](../../internal/transport/httpapi/responses.go) 为例，[协议转换](../../internal/protocol/normalize.go)生成 `domain.RequestInput`，[Service.CreateRequest](../../internal/application/service.go) 匹配自动回复规则，[SQLite 仓储](../../internal/repository/sqlite/store.go)将请求和 `request.created` 事件写入同一事务。
 3. Web [收件箱](../../web/src/pages/inbox_page.tsx)和 Flutter [收件箱](../../mobile/lib/screens/inbox_screen.dart)通过管理端 SSE 收到事件后刷新队列。操作员在 [Web 会话详情](../../web/src/pages/conversation.tsx)或 [Flutter 会话详情](../../mobile/lib/screens/conversation_screen.dart)提交回复，[Admin API](../../internal/transport/httpapi/admin_conversations.go)接收分段文本和完成操作。
 4. 模型连接上的 [followTextStream](../../internal/transport/httpapi/stream.go) 按位置读取新增分段，协议处理函数将其编码为调用方期待的 SSE 事件。模型输出与管理端的队列通知走两条独立连接。

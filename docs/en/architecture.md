@@ -2,7 +2,7 @@
 
 [English](architecture.md) · [简体中文](../zh-CN/architecture.md)
 
-iamllm is a self-hosted single service with separate clients. The Go process owns business state; React and Flutter use only versioned HTTP contracts.
+CloseAI is a self-hosted single service with separate clients. The Go process owns business state; React and Flutter use only versioned HTTP contracts.
 
 ```text
 Model clients ─── vendor APIs ─┐
@@ -11,7 +11,7 @@ React / Flutter ── Admin API ──┴─ httpapi → application → reposi
 
 ## Trace a streamed reply through the code
 
-1. The [server entry point](../../cmd/iamllm/main.go) opens SQLite, passes the same store to `Service` and `ControlService`, starts the automation and webhook workers, and registers the [HTTP routes](../../internal/transport/httpapi/server.go).
+1. The [server entry point](../../cmd/closeai/main.go) opens SQLite, passes the same store to `Service` and `ControlService`, starts automation and the configured Webhook and APNs senders, and registers the [HTTP routes](../../internal/transport/httpapi/server.go).
 2. Each model request enters its protocol handler. For [Responses](../../internal/transport/httpapi/responses.go), the [protocol adapter](../../internal/protocol/normalize.go) produces a `domain.RequestInput`. [Service.CreateRequest](../../internal/application/service.go) matches auto-reply rules. The [SQLite store](../../internal/repository/sqlite/store.go) writes the request and its `request.created` event in one transaction.
 3. The [web inbox](../../web/src/pages/inbox_page.tsx) and [Flutter inbox](../../mobile/lib/screens/inbox_screen.dart) refresh the queue when an admin SSE event arrives. Operators send chunks and complete a reply from the [web conversation](../../web/src/pages/conversation.tsx) or [Flutter conversation](../../mobile/lib/screens/conversation_screen.dart) through the [Admin API](../../internal/transport/httpapi/admin_conversations.go).
 4. On the model connection, [followTextStream](../../internal/transport/httpapi/stream.go) reads new chunks by position. The protocol handler encodes them as vendor-specific SSE events. Model output and admin queue notifications use separate connections.
@@ -25,7 +25,7 @@ For device login, pairing, and token refresh, start with [ControlService](../../
 - The compiled React console is embedded in the Go binary, so the web frontend is not deployed separately.
 - Flutter shares one iOS/Android codebase and uses the Admin API instead of the database.
 
-Repository interfaces leave room for a future PostgreSQL implementation. Until real horizontal scaling is required, iamllm does not add an external database, queue, or distributed lock to a single-person deployment.
+Repository interfaces leave room for a future PostgreSQL implementation. Until real horizontal scaling is required, CloseAI does not add an external database, queue, or distributed lock to a single-person deployment.
 
 ## Domain and state
 

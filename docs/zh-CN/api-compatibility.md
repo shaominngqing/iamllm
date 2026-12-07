@@ -2,7 +2,7 @@
 
 [English](../en/api-compatibility.md) · [简体中文](api-compatibility.md)
 
-iamllm 实现的是客户端接入所需的协议子集，不声称复制各厂商云端模型的全部行为。机器可读契约以当前实例的 `/openapi.json` 为准；面向具体客户端的可复制配置见 [客户端接入教程](client-integration.md)。
+closeai 实现的是客户端接入所需的协议子集，不声称复制各厂商云端模型的全部行为。机器可读契约以当前实例的 `/openapi.json` 为准；面向具体客户端的可复制配置见 [客户端接入教程](client-integration.md)。
 
 ## OpenAI
 
@@ -48,6 +48,15 @@ Claude Code 的 `ANTHROPIC_BASE_URL` 应填写实例根地址，不要追加 `/v
 ## 管理契约
 
 Admin API 位于 `/admin/api/v1`，由 React 和 Flutter 共用。接口包含登录/配对、游标队列、请求详情、原始上下文、附件、回复 chunk、工具调用、配置、设备和可恢复 SSE。完整机器可读路径见运行实例的 `/openapi.json`。
+
+| 管理操作 | 路径 | 参数与结果 |
+| --- | --- | --- |
+| 查看数据看板 | `GET /admin/api/v1/analytics` | `days` 可取 1、7、30，默认 7。按实例时区汇总。 |
+| 注册 iOS 通知 | `PUT /admin/api/v1/devices/self/push-token` | 当前设备用自己的登录令牌提交 JSON 字段 `token`（十六进制 APNs 令牌）。成功返回 204。 |
+| 清除 iOS 通知 | `DELETE /admin/api/v1/devices/self/push-token` | 清除当前设备的推送令牌，成功返回 204。 |
+| 下载回复附件 | `GET /admin/api/v1/requests/{id}/reply-files/{index}` | 使用管理端凭据，按从 0 开始的序号获取附件。 |
+
+访客网页使用 `/chat/api/messages/{id}` 提交和读取消息。访客可用 PATCH 提交 `visible_chars`，将回复停在已显示的位置。下载回复附件时使用同一访客凭据访问 `/chat/api/messages/{id}/reply-files/{index}`。
 
 ## 通用行为
 

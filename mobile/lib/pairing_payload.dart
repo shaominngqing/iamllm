@@ -6,7 +6,9 @@ class PairingPayload {
 
   static PairingPayload? parse(String raw) {
     final uri = Uri.tryParse(raw.trim());
-    if (uri == null || uri.scheme != 'iamllm' || uri.host != 'pair') {
+    if (uri == null ||
+        !const {'closeai', 'iamllm'}.contains(uri.scheme) ||
+        uri.host != 'pair') {
       return null;
     }
     final server = Uri.tryParse(uri.queryParameters['server']?.trim() ?? '');

@@ -2,7 +2,7 @@
 
 [English](CONTRIBUTING.md) · [简体中文](CONTRIBUTING.zh-CN.md)
 
-感谢你愿意让 iamllm 更好用。这个项目优先追求“一个人能看懂、能部署、能长期维护”，功能数量不是唯一目标。
+感谢你愿意让 CloseAI 更好用。这个项目优先追求“一个人能看懂、能部署、能长期维护”，功能数量不是唯一目标。
 
 ## 开始之前
 
@@ -25,7 +25,7 @@ make dev
 
 ```bash
 make test
-docker build -t iamllm:test .
+docker build -t closeai:test .
 ```
 
 只修改 Web 时至少运行 `make web`；只修改 Flutter 时至少运行 `flutter analyze` 和 `flutter test`。

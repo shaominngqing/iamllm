@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/logo.svg" width="520" alt="iamllm — I am the language model">
+  <img src="brand/logo.svg" width="520" alt="CloseAI — I am the language model">
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
   <a href="docs/en/architecture.md">Architecture</a>
 </p>
 
-# iamllm
+# CloseAI
 
-iamllm is an open-source, self-hosted “human model” service. It turns OpenAI, Anthropic, and Gemini requests into a queue for a real person: callers still send normal model requests and receive native SSE streams, while the model has **one human parameter** and inference speed depends on typing speed.
+CloseAI is an open-source, self-hosted “human model” service. It turns OpenAI, Anthropic, and Gemini requests into a queue for a real person: callers still send normal model requests and receive native SSE streams, while the model has **one human parameter** and inference speed depends on typing speed.
 
 It is not an AI proxy and does not secretly forward unanswered requests to another model. Unless an automation rule matches, the person running the instance writes the answer.
 
 <p align="center">
-  <img src="docs/images/how-it-works.en.svg" width="100%" alt="Clients call iamllm, automation or a human answers, and the response streams back">
+  <img src="docs/images/how-it-works.en.svg" width="100%" alt="Clients call CloseAI, automation or a human answers, and the response streams back">
 </p>
 
 ## What it does
@@ -40,13 +40,19 @@ It is not an AI proxy and does not secretly forward unanswered requests to anoth
 - **Web and mobile handoff:** React and Flutter share drafts, read state, answer leases, and resumable realtime events.
 - **Runs on one server:** one Go service with an embedded web app and SQLite—no Supabase, Redis, external database, or Python runtime required.
 
-> “Unlimited tokens” means iamllm does not charge by token. Client limits, HTTP body limits, storage, and human attention still apply.
+> “Unlimited tokens” means CloseAI does not charge by token. Client limits, HTTP body limits, storage, and human attention still apply.
 
 <p align="center">
-  <img src="docs/images/web-inbox.jpg" width="100%" alt="Real iamllm conversation desk">
+  <img src="docs/images/web-inbox.jpg" width="100%" alt="Real CloseAI conversation desk">
 </p>
 
 <p align="center"><sub>The real web console separates pending, answered, and expired conversations and updates the queue in realtime.</sub></p>
+
+## Visitor chat and analytics
+
+Visitors open `/chat`, choose a nickname, and send text, images, or files. They can stop a reply or reload the page to continue reading it. Operators can reply with attachments from either inbox. An iPhone configured for APNs receives an alert for a request that needs a human reply. Tapping the alert opens the conversation.
+
+Open **Analytics** in the web sidebar or **Settings → Analytics** on mobile. The dashboard shows requests, unique and returning visitors, and median time to first reply for today, the last 7 days, or the last 30 days. Visitor counts use hashed browser identifiers. Older messages without an identifier contribute only to request totals.
 
 ## Protocol compatibility
 
@@ -63,7 +69,7 @@ See [API compatibility](docs/en/api-compatibility.md) for exact behavior and kno
 ## Five-minute setup
 
 <p align="center">
-  <img src="docs/images/deployment.en.svg" width="100%" alt="Single-server iamllm Docker deployment">
+  <img src="docs/images/deployment.en.svg" width="100%" alt="Single-server CloseAI Docker deployment">
 </p>
 
 ### 1. Configure
@@ -77,18 +83,18 @@ cp .env.production.example .env.production
 Generate four different secrets and place them in `.env.production`:
 
 ```bash
-echo "sk-$(openssl rand -hex 32)"  # IAMLLM_API_KEY
-openssl rand -hex 32               # IAMLLM_ADMIN_API_TOKEN
-openssl rand -base64 24            # IAMLLM_ADMIN_PASSWORD
-openssl rand -hex 32               # IAMLLM_SESSION_SECRET
+echo "sk-$(openssl rand -hex 32)"  # CLOSEAI_API_KEY
+openssl rand -hex 32               # CLOSEAI_ADMIN_API_TOKEN
+openssl rand -base64 24            # CLOSEAI_ADMIN_PASSWORD
+openssl rand -hex 32               # CLOSEAI_SESSION_SECRET
 ```
 
 Set your public identity:
 
 ```dotenv
-IAMLLM_MODEL_NAME=iam-human
-IAMLLM_PUBLIC_BASE_URL=https://llm.example.com
-IAMLLM_TIMEZONE=Asia/Shanghai
+CLOSEAI_MODEL_NAME=closeai
+CLOSEAI_PUBLIC_BASE_URL=https://llm.example.com
+CLOSEAI_TIMEZONE=Asia/Shanghai
 ```
 
 ### 2. Start
@@ -101,7 +107,7 @@ curl http://127.0.0.1:8000/health
 Port `8000` binds to the server loopback interface by default so Caddy or Nginx can proxy it safely. For temporary LAN testing:
 
 ```bash
-IAMLLM_BIND_IP=0.0.0.0 docker compose up -d --build
+CLOSEAI_BIND_IP=0.0.0.0 docker compose up -d --build
 ```
 
 Use HTTPS in production. A ready-to-edit [Caddy example](deploy/Caddyfile.example) and complete firewall, proxy, backup, and upgrade instructions are in [Getting started](docs/en/getting-started.md).
@@ -112,13 +118,13 @@ Open `http://127.0.0.1:8000/admin`, sign in with the administrator credentials f
 
 1. Confirm the public URL and model identifier under **Service & devices**.
 2. Create a managed key under **API keys**.
-3. Send a test question from `/playground`.
+3. Send a test question from `/chat`.
 4. Answer it from the **Conversation desk**.
 
-`IAMLLM_API_KEY` is the unlimited owner key. Keep it private; share managed, revocable keys instead.
+`CLOSEAI_API_KEY` is the unlimited owner key. Keep it private; share managed, revocable keys instead.
 
 <p align="center">
-  <img src="docs/images/web-playground.jpg" width="100%" alt="Real iamllm Playground">
+  <img src="docs/images/web-playground.jpg" width="100%" alt="CloseAI visitor chat">
 </p>
 
 ### 4. Call it
@@ -128,7 +134,7 @@ curl -N https://llm.example.com/v1/chat/completions \
   -H 'Authorization: Bearer sk-your-managed-key' \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "iam-human",
+    "model": "closeai",
     "stream": true,
     "messages": [{"role": "user", "content": "Are you free to answer?"}]
   }'
@@ -144,20 +150,20 @@ The request appears in the pending queue. The caller receives each chunk as soon
 
 | Client | Base URL | API key | Model |
 | --- | --- | --- | --- |
-| OpenAI SDK / OpenCode | `https://llm.example.com/v1` | managed `sk-...` | `iam-human` |
-| Claude Code | `https://llm.example.com` | managed `sk-...` | `iam-human` |
-| Gemini clients | `https://llm.example.com` | managed `sk-...` | `iam-human` |
+| OpenAI SDK / OpenCode | `https://llm.example.com/v1` | managed `sk-...` | `closeai` |
+| Claude Code | `https://llm.example.com` | managed `sk-...` | `closeai` |
+| Gemini clients | `https://llm.example.com` | managed `sk-...` | `closeai` |
 
 Do **not** append `/v1` to the Claude Code base URL; Claude Code adds `/v1/messages` itself.
 
 <p align="center">
-  <img src="docs/images/web-connect.jpg" width="100%" alt="Real iamllm integration guide">
+  <img src="docs/images/web-connect.jpg" width="100%" alt="Real CloseAI integration guide">
 </p>
 
 ```bash
 export ANTHROPIC_BASE_URL=https://llm.example.com
 export ANTHROPIC_AUTH_TOKEN=sk-your-managed-key
-export ANTHROPIC_MODEL=iam-human
+export ANTHROPIC_MODEL=closeai
 claude
 ```
 
@@ -186,7 +192,7 @@ The Flutter app handles the queue, human streaming, tools, attachments, automati
 
 ## Data and deployment boundaries
 
-- SQLite lives at `/data/iamllm.db` in the `iamllm-data` Docker volume. Container restarts and rebuilds do not erase it.
+- SQLite lives at `/data/iamllm.db` in the `closeai-data` Docker volume. Container restarts and rebuilds do not erase it.
 - Do not run `docker compose down -v`; `-v` explicitly deletes the database volume.
 - The current release is a single-instance product for one human model. Do not let multiple containers write the same SQLite file.
 - PostgreSQL and a cross-process event bus only become necessary for real multi-administrator or horizontal-scaling requirements.
@@ -212,14 +218,14 @@ make docker  # build the container image
 ```
 
 ```text
-cmd/iamllm                 Go entry point
+cmd/closeai                 Go entry point
 internal/domain            protocol-neutral domain types
 internal/application       queue, timeout, automation, authentication
 internal/protocol          OpenAI / Anthropic / Gemini adapters
 internal/repository        persistence contracts
 internal/repository/sqlite SQLite implementation and baseline schema
 internal/transport/httpapi HTTP, SSE, and Admin API
-web/                       React + TypeScript console and Playground
+web/                       React + TypeScript admin console and visitor chat
 mobile/                    Flutter iOS / Android application
 ```
 

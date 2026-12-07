@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"iamllm/internal/application"
-	"iamllm/internal/domain"
-	"iamllm/internal/repository/sqlite"
+	"closeai/internal/application"
+	"closeai/internal/domain"
+	"closeai/internal/repository/sqlite"
 )
 
 func TestGeminiStreamSendsEachPartOnce(t *testing.T) {
@@ -39,7 +39,7 @@ func TestGeminiStreamSendsEachPartOnce(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				_, err = service.CompleteRequest(ctx, item.ID)
+				_, err = service.CompleteRequest(ctx, item.ID, domain.ReplyUpload{})
 			case "tool":
 				want = ""
 				_, err = service.AnswerTool(ctx, item.ID, "lookup", map[string]any{})

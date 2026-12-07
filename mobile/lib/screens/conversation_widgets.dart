@@ -33,6 +33,9 @@ class _ViewBanner extends StatelessWidget {
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.current,
+    required this.files,
+    required this.onPick,
+    required this.onRemove,
     required this.controller,
     required this.busy,
     required this.sendState,
@@ -44,6 +47,9 @@ class _Composer extends StatelessWidget {
     required this.onRetry,
   });
   final HumanRequest current;
+  final List<XFile> files;
+  final ValueChanged<bool> onPick;
+  final ValueChanged<int> onRemove;
   final TextEditingController controller;
   final bool busy;
   final String sendState;
@@ -80,6 +86,20 @@ class _Composer extends StatelessWidget {
                 ),
             ],
           ),
+          if (files.isNotEmpty)
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (var i = 0; i < files.length; i++)
+                    InputChip(
+                      label: Text(files[i].name),
+                      onDeleted: busy ? null : () => onRemove(i),
+                    ),
+                ],
+              ),
+            ),
           if (quickReplies.isNotEmpty)
             SizedBox(
               height: 38,
@@ -114,7 +134,10 @@ class _Composer extends StatelessWidget {
               children: [
                 IconButton(
                   tooltip: '更多回答方式',
-                  onPressed: current.streamChunkCount > 0
+                  onPressed:
+                      busy ||
+                          (current.streamChunkCount > 0 &&
+                              current.source != "guest_chat")
                       ? null
                       : () => _showActions(context),
                   icon: const Icon(CupertinoIcons.add_circled),
@@ -138,7 +161,7 @@ class _Composer extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: IconButton.filled(
-                    tooltip: '发送一段',
+                    tooltip: files.isNotEmpty ? '发送附件并结束' : '发送一段',
                     onPressed: busy ? null : onSend,
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.accent,
@@ -205,7 +228,9 @@ class _Composer extends StatelessWidget {
                 )
               else
                 Text(
-                  current.streamChunkCount > 0
+                  files.isNotEmpty
+                      ? '点发送会把附件和文字一起发给用户，并结束本次回答'
+                      : current.streamChunkCount > 0
                       ? '继续发送会追加到同一条回复，点“完成”结束'
                       : '发送后立即流式抵达；也可以从 + 选择整段回答',
                   style: const TextStyle(fontSize: 9, color: Color(0xff9b9b9e)),
@@ -223,13 +248,23 @@ class _Composer extends StatelessWidget {
       builder: (context) => CupertinoActionSheet(
         title: const Text('回答方式'),
         actions: [
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.pop(context);
-              onDirect();
-            },
-            child: const Text('整段发送并结束'),
-          ),
+          if (current.source == "guest_chat")
+            for (final photos in [true, false])
+              CupertinoActionSheetAction(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onPick(photos);
+                },
+                child: Text(photos ? '选择照片' : '选择文件'),
+              ),
+          if (current.streamChunkCount == 0)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(context);
+                onDirect();
+              },
+              child: const Text('整段发送并结束'),
+            ),
           if (current.tools.isNotEmpty)
             CupertinoActionSheetAction(
               onPressed: () {
@@ -276,7 +311,14 @@ class _Bubble extends StatelessWidget {
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: _content(message.content),
+            children: [
+              if (message.name.isNotEmpty)
+                Text(
+                  message.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ..._content(context, message.content),
+            ],
           ),
         ),
       );
@@ -311,7 +353,7 @@ class _Bubble extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                 ],
-                ..._content(message.content),
+                ..._content(context, message.content),
               ],
             ),
           ),
@@ -320,7 +362,7 @@ class _Bubble extends StatelessWidget {
     );
   }
 
-  List<Widget> _content(dynamic content) {
+  List<Widget> _content(BuildContext context, dynamic content) {
     if (content is String)
       return [
         SelectableText(
@@ -339,27 +381,52 @@ class _Bubble extends StatelessWidget {
         if ('${part['type']}'.contains('image')) {
           dynamic value = part['image_url'];
           if (value is Map) value = value['url'];
-          if (value is String && value.startsWith('data:')) {
-            try {
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                child: Image.memory(
-                  Uint8List.fromList(base64Decode(value.split(',').last)),
-                ),
-              );
-            } catch (_) {}
-          }
-          if (value is String) {
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Image.network(
-                value.startsWith('/') ? api.uri(value).toString() : value,
-                headers: value.startsWith('/admin/')
-                    ? {'Authorization': 'Bearer ${api.session.accessToken}'}
-                    : null,
-              ),
+          if (value is String)
+            return _ImageAttachment(
+              key: ValueKey(value),
+              src: value,
+              api: api,
+              name: part['filename'] as String? ?? '图片',
             );
-          }
+        }
+        final file = part['file'];
+        if (file is Map &&
+            file['url'] is String &&
+            (file['url'] as String).startsWith('/admin/api/v1/requests/')) {
+          final name = file['filename'] as String? ?? '附件';
+          return TextButton.icon(
+            icon: const Icon(Icons.description_outlined),
+            label: Text(name),
+            onPressed: () async {
+              final box = context.findRenderObject() as RenderBox;
+              final origin = box.localToGlobal(Offset.zero) & box.size;
+              try {
+                final bytes = await api.attachment(file['url']);
+                final dir = await Directory.systemTemp.createTemp(
+                  'closeai-preview-',
+                );
+                final leaf = name.replaceAll(RegExp(r'[/\\\x00-\x1f]'), '_');
+                final local = File(
+                  '${dir.path}/${leaf.isEmpty || leaf == "." || leaf == ".." ? "附件" : leaf}',
+                );
+                await local.writeAsBytes(bytes);
+                final result = await OpenFilex.open(local.path);
+                if (result.type != ResultType.done) {
+                  await SharePlus.instance.share(
+                    ShareParams(
+                      files: [XFile(local.path)],
+                      sharePositionOrigin: origin,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted)
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('无法打开附件：$e')));
+              }
+            },
+          );
         }
         return Container(
           margin: const EdgeInsets.only(top: 8),
@@ -384,6 +451,80 @@ class _Bubble extends StatelessWidget {
     }
     return [Text('$content')];
   }
+}
+
+class _ImageAttachment extends StatefulWidget {
+  const _ImageAttachment({
+    super.key,
+    required this.src,
+    required this.api,
+    required this.name,
+  });
+  final String src, name;
+  final APIClient api;
+  @override
+  State<_ImageAttachment> createState() => _ImageAttachmentState();
+}
+
+class _ImageAttachmentState extends State<_ImageAttachment> {
+  late final Future<ImageProvider> provider = load();
+  Future<ImageProvider> load() async {
+    if (widget.src.startsWith('/admin/api/v1/requests/'))
+      return MemoryImage(await widget.api.attachment(widget.src));
+    if (widget.src.startsWith('data:'))
+      return MemoryImage(Uri.parse(widget.src).data!.contentAsBytes());
+    return NetworkImage(widget.src);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ImageProvider>(
+    future: provider,
+    builder: (context, state) {
+      final picture = state.data;
+      if (picture == null)
+        return SizedBox(
+          width: 96,
+          height: 80,
+          child: Center(child: Text(state.hasError ? '图片加载失败' : '加载图片…')),
+        );
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          label: '预览 ${widget.name}',
+          button: true,
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  backgroundColor: Colors.black,
+                  appBar: AppBar(title: Text(widget.name)),
+                  body: SafeArea(
+                    child: Center(
+                      child: InteractiveViewer(
+                        maxScale: 5,
+                        child: Image(image: picture, fit: BoxFit.contain),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 96,
+                height: 80,
+                child: Image(
+                  image: ResizeImage.resizeIfNeeded(288, null, picture),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Run extends StatelessWidget {

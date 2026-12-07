@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 470" role="img" aria-labelledby="title desc">
-  <title id="title">iamllm 人工流式回答方式</title>
+  <title id="title">CloseAI 人工流式回答方式</title>
   <desc id="desc">回答者分三次按 Enter 发出三个 chunk，客户端将它们显示为一条连续的助手消息，最后用空白 Enter 结束。</desc>
   <defs>
     <filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#111A16" flood-opacity=".09"/></filter>

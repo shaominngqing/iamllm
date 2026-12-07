@@ -1,21 +1,21 @@
-name: iamllm
+name: closeai
 
 services:
-  iamllm:
+  closeai:
     build:
       context: .
-    image: iamllm:local
+    image: closeai:local
     restart: unless-stopped
     init: true
     env_file:
-      - ${IAMLLM_ENV_FILE:-.env.production}
+      - ${CLOSEAI_ENV_FILE:-.env.production}
     environment:
-      IAMLLM_BIND_IP: 0.0.0.0
-      IAMLLM_DATABASE_PATH: /data/iamllm.db
+      CLOSEAI_BIND_IP: 0.0.0.0
+      CLOSEAI_DATABASE_PATH: /data/iamllm.db
     ports:
-      - "${IAMLLM_BIND_IP:-127.0.0.1}:${IAMLLM_PORT:-8000}:8000"
+      - "${CLOSEAI_BIND_IP:-127.0.0.1}:${CLOSEAI_PORT:-8000}:8000"
     volumes:
-      - iamllm-data:/data
+      - closeai-data:/data
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
@@ -24,4 +24,5 @@ services:
     stop_grace_period: 30s
 
 volumes:
-  iamllm-data:
+  closeai-data:
+    name: ${CLOSEAI_DATA_VOLUME:-iamllm_iamllm-data}

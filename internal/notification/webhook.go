@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/buildinfo"
-	"iamllm/internal/domain"
+	"closeai/internal/buildinfo"
+	"closeai/internal/domain"
 )
 
 type Webhook struct {
@@ -79,7 +79,7 @@ func (webhook *Webhook) deliver(ctx context.Context, item domain.HumanRequest) e
 			return err
 		}
 		request.Header.Set("Content-Type", "application/json; charset=utf-8")
-		request.Header.Set("User-Agent", "iamllm-webhook/"+buildinfo.Version)
+		request.Header.Set("User-Agent", "closeai-webhook/"+buildinfo.Version)
 		response, err := webhook.client.Do(request)
 		if err == nil {
 			response.Body.Close()

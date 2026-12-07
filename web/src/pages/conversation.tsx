@@ -1,3 +1,4 @@
+import {Attachment,encodeFile} from "../attachment";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import type { Message, Part, QuickReply, RequestItem } from "../types";
@@ -12,11 +13,12 @@ export function Conversation({
 }: {
   item: RequestItem;
   refresh: () => void;
-  onDone: () => void;
+  onDone: (answered: RequestItem) => void;
   notify: (s: string) => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<"chat" | "run" | "raw">("chat"),
+    [files,setFiles]=useState<File[]>([]),
     [raw, setRaw] = useState<Message[]>([]),
     [quickReplies, setQuickReplies] = useState<QuickReply[]>([]),
     [text, setText] = useState(""),
@@ -31,10 +33,10 @@ export function Conversation({
     [nearBottom, setNearBottom] = useState(true),
     [newBelow, setNewBelow] = useState(false),
     operator = useMemo(() => {
-      let id = sessionStorage.getItem("iamllm.operator");
+      let id = sessionStorage.getItem("closeai.operator");
       if (!id) {
         id = crypto.randomUUID().replaceAll("-", "");
-        sessionStorage.setItem("iamllm.operator", id);
+        sessionStorage.setItem("closeai.operator", id);
       }
       return id;
     }, []),
@@ -52,6 +54,7 @@ export function Conversation({
   useEffect(() => {
     setSent(item.stream_chunk_count || 0);
     setRaw([]);
+    setFiles([]);
     setText(item.status === "pending" ? item.draft || "" : "");
     lastSavedDraft.current = item.draft || "";
     draftReady.current = true;
@@ -118,6 +121,7 @@ export function Conversation({
   }
   async function chunk(retryContent?: string) {
     if (busy) return;
+    if(files.length) { await complete(); return; }
     const value = retryContent ?? text;
     if (!value.trim()) {
       if (sent === 0) {
@@ -160,12 +164,12 @@ export function Conversation({
     setSendState("sending");
     setFailedAction(null);
     try {
-      await api.request(`/admin/api/v1/requests/${item.id}/complete`, {
+      const answered = await api.request<RequestItem>(`/admin/api/v1/requests/${item.id}/complete`, {
         method: "POST",
-        body: "{}",
+        body: JSON.stringify(files.length ? {operator_id:operator,text, files:await Promise.all(files.map(encodeFile))} : {}),
       });
       setSendState("sent");
-      onDone();
+      onDone(answered);
     } catch {
       setSendState("failed");
       setFailedAction({ kind: "complete" });
@@ -174,6 +178,7 @@ export function Conversation({
     }
   }
   async function direct() {
+    if(files.length) { await complete(); return; }
     if (responseMode === "text" && !text.trim()) return;
     setBusy(true);
     setSendState("sending");
@@ -197,12 +202,12 @@ export function Conversation({
           operator_id: operator,
         };
       }
-      await api.request(`/admin/api/v1/requests/${item.id}/answer`, {
+      const answered = await api.request<RequestItem>(`/admin/api/v1/requests/${item.id}/answer`, {
         method: "POST",
         body: JSON.stringify(body),
       });
       setSendState("sent");
-      onDone();
+      onDone(answered);
     } catch {
       setSendState("failed");
       setFailedAction({ kind: "direct" });
@@ -279,6 +284,8 @@ export function Conversation({
             <p>{visibleReply}</p>
           </div>
         )}
+        {tab==="chat" && Array.isArray(item.response?.content) && item.response.content.filter(p=>p.type!=="text").map((p,i)=><PartView key={i} part={p}/>)}
+        {tab === "chat" && item.answer_source === "guest_stop" && <small className="replyStopped" role="status">访客已停止回复</small>}
         <div ref={bottom} />
       </div>
       {newBelow && <button className="jumpToLatest" onClick={() => scrollToLatest()}>↓ 新消息</button>}
@@ -375,6 +382,14 @@ export function Conversation({
               <span><kbd>Enter</kbd> 发送当前段 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
             </div>
           )}
+          {item.source==="guest_chat" && <div className="replyFiles">
+            <label>＋ 添加附件<input aria-label="选择回复附件" type="file" multiple disabled={busy} onChange={e=>{
+              const picked=[...files,...Array.from(e.target.files || [])];e.target.value="";
+              if(picked.length>8 || picked.reduce((n,f)=>n+f.size,0)>8*1024*1024) {notify("一次最多 8 个附件，合计 8 MB");return}
+              setFiles(picked);
+            }}/></label>
+            {files.map((f,i)=><button key={i} disabled={busy} onClick={()=>setFiles(files.filter((_,j)=>j!==i))} aria-label={"移除 "+f.name}>{f.name} ×</button>)}
+          </div>}
           <div className="composerActions">
             <span className={`sendFeedback ${sendState}`}>
               {sendState === "sending" && "正在发送…"}
@@ -392,7 +407,7 @@ export function Conversation({
             </button>
             {responseMode === "text" && (
               <button className="primaryAction" onClick={() => chunk()} disabled={busy}>
-                {text.trim() ? <>发送这一段 <Icon name="send" size={15} /></> : sent ? <>结束回答 <Icon name="check" size={15} /></> : "等待输入"}
+                {files.length ? "发送附件并结束" : text.trim() ? <>发送这一段 <Icon name="send" size={15} /></> : sent ? <>结束回答 <Icon name="check" size={15} /></> : "等待输入"}
               </button>
             )}
           </div>
@@ -405,7 +420,7 @@ function Bubble({ message }: { message: Message }) {
   const user = message.role === "user";
   return (
     <div className={`bubble ${user ? "user" : "assistant"}`}>
-      <small>{user ? "用户" : "助手"}</small>
+      <small>{user ? (message.name || "用户") : "CloseAI"}</small>
       {typeof message.content === "string" ? (
         <p>{message.content}</p>
       ) : Array.isArray(message.content) ? (
@@ -416,57 +431,15 @@ function Bubble({ message }: { message: Message }) {
     </div>
   );
 }
-function PartView({ part }: { part: Part }) {
-  if (part.type.includes("text")) return <p>{part.text}</p>;
-  if (part.type.includes("image")) {
-    const src =
-      typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
-    return src ? (
-      <SecureImage src={src} />
-    ) : (
-      <div className="fileCard">图片附件</div>
-    );
-  }
-  if (part.type.includes("file") || part.type === "document")
-    return (
-      <div className="fileCard">
-        <b>{part.file?.filename || "文件附件"}</b>
-        <span>{part.file?.mime_type || "未知格式"}</span>
-      </div>
-    );
-  return <pre>{JSON.stringify(part, null, 2)}</pre>;
-}
-function SecureImage({ src }: { src: string }) {
-  const [value, setValue] = useState(src.startsWith("/admin/") ? "" : src);
-  useEffect(() => {
-    if (!src.startsWith("/admin/")) {
-      setValue(src);
-      return;
-    }
-    let active = true,
-      objectURL = "";
-    fetch(src, { headers: { Authorization: `Bearer ${api.access}` } })
-      .then((r) => {
-        if (!r.ok) throw new Error("图片加载失败");
-        return r.blob();
-      })
-      .then((blob) => {
-        if (active) {
-          objectURL = URL.createObjectURL(blob);
-          setValue(objectURL);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      if (objectURL) URL.revokeObjectURL(objectURL);
-    };
-  }, [src]);
-  return value ? (
-    <img className="attachment" src={value} />
-  ) : (
-    <div className="fileCard">正在安全加载图片…</div>
-  );
+const adminBlob=(path:string)=>api.attachment(path);
+function PartView({part}:{part:Part}) {
+  if(part.type.includes("text")) return <p>{part.text}</p>;
+  const image=part.type.includes("image");
+  const src=image ? typeof part.image_url==="string" ? part.image_url : part.image_url?.url : part.file?.url;
+  const name=part.filename || part.file?.filename || (image?"图片":"文件附件");
+  if(src?.startsWith("/admin/api/v1/requests/")) return <Attachment key={src} src={src} load={adminBlob} name={name} image={image}/>;
+  if(image && src && /^(https?:\/\/|data:image\/)/i.test(src)) return <Attachment key={src} src={src} name={name} image/>;
+  return <div className="fileCard">{name}</div>;
 }
 function RunView({ item }: { item: RequestItem }) {
   return (

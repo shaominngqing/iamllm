@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	"iamllm/internal/application"
-	"iamllm/internal/config"
-	"iamllm/internal/repository/sqlite"
-	"iamllm/internal/transport/httpapi"
+	"closeai/internal/application"
+	"closeai/internal/config"
+	"closeai/internal/repository/sqlite"
+	"closeai/internal/transport/httpapi"
 )
 
 func TestOpenAIStreamThroughAdminChunkAPI(t *testing.T) {
-	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "iamllm.db"))
+	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "closeai.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestOpenAIStreamThroughAdminChunkAPI(t *testing.T) {
 }
 
 func TestModelListRequiresAPIKey(t *testing.T) {
-	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "iamllm.db"))
+	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "closeai.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -293,6 +293,30 @@ func TestAdminDevicePairingAndRefresh(t *testing.T) {
 		t.Fatalf("paired access token failed: status=%v err=%v", profileResponse.StatusCode, err)
 	}
 	profileResponse.Body.Close()
+
+	for _, step := range []struct {
+		method, body string
+		want         int
+	}{
+		{http.MethodPut, `{"token":"aabbccdd"}`, http.StatusNoContent},
+		{http.MethodPut, `{"token":"not-hex"}`, http.StatusBadRequest},
+		{http.MethodDelete, "", http.StatusNoContent},
+	} {
+		req, err := http.NewRequest(step.method, server.URL+"/admin/api/v1/devices/self/push-token", strings.NewReader(step.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+access)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != step.want {
+			t.Fatalf("push registration returned %d, want %d", res.StatusCode, step.want)
+		}
+	}
 
 	devicesRequest, _ := http.NewRequest(http.MethodGet, server.URL+"/admin/api/v1/devices", nil)
 	devicesRequest.Header.Set("Authorization", "Bearer "+access)
@@ -469,7 +493,7 @@ func findRequest(t *testing.T, items []any, requestID string) map[string]any {
 
 func newCompatibilityServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "iamllm.db"))
+	store, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "closeai.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

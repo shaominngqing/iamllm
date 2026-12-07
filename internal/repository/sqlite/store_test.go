@@ -5,17 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 func TestStoreMigratesAndCompletesIdempotentStream(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "iamllm.db")
+	path := filepath.Join(t.TempDir(), "closeai.db")
 	store, err := Open(ctx, path)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -49,7 +50,7 @@ func TestStoreMigratesAndCompletesIdempotentStream(t *testing.T) {
 	if _, err := store.AnswerRequest(ctx, request.ID, "替换答案", "human"); !errors.Is(err, repository.ErrHasStreamChunks) {
 		t.Fatalf("expected direct answer to preserve stream chunks, got %v", err)
 	}
-	answered, err := store.CompleteRequest(ctx, request.ID, "human_stream")
+	answered, err := store.CompleteRequest(ctx, request.ID, "human_stream", domain.ReplyUpload{})
 	if err != nil {
 		t.Fatalf("complete request: %v", err)
 	}
@@ -74,19 +75,19 @@ func TestStoreMigratesAndCompletesIdempotentStream(t *testing.T) {
 	}
 }
 
-func TestSchemaUsesOneLatestBaseline(t *testing.T) {
+func TestSchemaPreservesMigrationOrder(t *testing.T) {
 	migrations, err := embeddedMigrations()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(migrations) != 1 || migrations[0].version != 2026082701 || migrations[0].name != "2026082701_initial.sql" {
-		t.Fatalf("expected one latest schema baseline, got %#v", migrations)
+	if len(migrations) < 3 || migrations[2].version != 2026120401 || migrations[1].version != 2026120301 || migrations[0].version != 2026082701 || migrations[0].name != "2026082701_initial.sql" {
+		t.Fatalf("expected original baseline, reply-files and analytics migrations, got %#v", migrations)
 	}
 }
 
 func TestConcurrentChunkReplayIsIdempotent(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "iamllm.db"))
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "closeai.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -148,7 +149,7 @@ func TestConcurrentChunkReplayIsIdempotent(t *testing.T) {
 
 func TestConversationStatePersistsAcrossDevicesAndClearsOnSend(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "iamllm.db"))
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "closeai.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -189,4 +190,41 @@ func TestConversationStatePersistsAcrossDevicesAndClearsOnSend(t *testing.T) {
 	if stored.Draft != "" || stored.DraftUpdatedAt != 0 || stored.DraftDeviceID != "" {
 		t.Fatalf("draft should clear after a successful send: %#v", stored)
 	}
+}
+
+func TestPushOnlyTargetsCurrentlyRegisteredDevices(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "push.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for _, id := range []string{"old", "new"} {
+		if _, err := store.CreateDevice(ctx, domain.AdminDevice{ID: id, Name: id, Platform: "ios"}, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetPushToken(ctx, id, "01"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertTokens := func(want string) {
+		t.Helper()
+		items, err := store.PushTokens(ctx)
+		if err != nil || strings.Join(items, ",") != want {
+			t.Fatalf("tokens = %v, err %v", items, err)
+		}
+	}
+	assertTokens("01")
+	if err := store.SetPushToken(ctx, "old", ""); err != nil {
+		t.Fatal(err)
+	}
+	assertTokens("01")
+	if err := store.SetPushToken(ctx, "new", "02"); err != nil {
+		t.Fatal(err)
+	}
+	assertTokens("02")
+	if err := store.RevokeDevice(ctx, "new"); err != nil {
+		t.Fatal(err)
+	}
+	assertTokens("")
 }

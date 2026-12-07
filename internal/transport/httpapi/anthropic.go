@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/protocol"
+	"closeai/internal/domain"
+	"closeai/internal/protocol"
 )
 
 func (server *Server) anthropicMessages(w http.ResponseWriter, r *http.Request) {

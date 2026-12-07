@@ -15,6 +15,8 @@ class HumanRequest {
     required this.attachmentCount,
     required this.streamChunkCount,
     this.answer = '',
+    this.guestStopped = false,
+    this.replyParts = const [],
     this.messages = const [],
     this.rawMessages = const [],
     this.tools = const [],
@@ -35,9 +37,9 @@ class HumanRequest {
       readAt,
       draftUpdatedAt;
   final List<ChatMessage> messages, rawMessages;
-  final List<dynamic> tools;
+  final List<dynamic> tools, replyParts;
   final List<StreamChunk> chunks;
-  final bool clientOnline;
+  final bool clientOnline, guestStopped;
 
   String get streamedAnswer {
     final ordered = [...chunks]
@@ -54,6 +56,10 @@ class HumanRequest {
     source: '${json['source'] ?? 'api'}',
     model: '${json['model'] ?? ''}',
     answer: '${json['answer'] ?? ''}',
+    guestStopped: json['answer_source'] == 'guest_stop',
+    replyParts: json['response']?['content'] is List
+        ? json['response']['content']
+        : const [],
     createdAt: _int(json['created_at']),
     contextChars: _int(json['context_chars']),
     toolCount: _int(json['tool_count']),
@@ -81,11 +87,15 @@ class HumanRequest {
 }
 
 class ChatMessage {
-  ChatMessage(this.role, this.content);
+  ChatMessage(this.role, this.content, [this.name = '']);
+  final String name;
   final String role;
   final dynamic content;
-  factory ChatMessage.fromJson(Map<String, dynamic> json) =>
-      ChatMessage('${json['role']}', json['content']);
+  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
+    '${json['role']}',
+    json['content'],
+    json['name'] as String? ?? '',
+  );
 }
 
 class StreamChunk {
@@ -375,4 +385,38 @@ class AdminEvent {
       (json['payload'] as Map?)?.cast<String, dynamic>() ?? const {},
     );
   }
+}
+
+class AnalyticsBucket {
+  AnalyticsBucket.fromJson(Map<String, dynamic> json)
+    : start = json['start'] as String,
+      requests = _int(json['requests']),
+      visitors = _int(json['visitors']),
+      unidentified = _int(json['unidentified_guest_requests']);
+  final String start;
+  final int requests, visitors, unidentified;
+}
+
+class AnalyticsReport {
+  AnalyticsReport.fromJson(Map<String, dynamic> json)
+    : start = json['start'] as String,
+      asOf = json['as_of'] as String,
+      timezone = json['timezone'] as String,
+      days = _int(json['days']),
+      requests = _int(json['requests']),
+      visitors = _int(json['visitors']),
+      returning = _int(json['returning_visitors']),
+      unidentified = _int(json['unidentified_guest_requests']),
+      samples = _int(json['first_reply_samples']),
+      medianMs = json['median_first_reply_ms'] as int?,
+      outcomes = Map<String, int>.from(json['outcomes'] as Map),
+      sources = Map<String, int>.from(json['sources'] as Map),
+      trend = (json['trend'] as List)
+          .map((row) => AnalyticsBucket.fromJson(row))
+          .toList();
+  final String start, asOf, timezone;
+  final int days, requests, visitors, returning, unidentified, samples;
+  final int? medianMs;
+  final Map<String, int> outcomes, sources;
+  final List<AnalyticsBucket> trend;
 }

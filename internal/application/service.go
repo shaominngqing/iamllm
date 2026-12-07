@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 var ErrResponseTimeout = errors.New("the human did not answer before the request timed out")
@@ -86,6 +86,19 @@ func (service *Service) CreateRequest(
 	if err != nil {
 		return domain.HumanRequest{}, err
 	}
+	if input.GuestRequestID != "" {
+		request.ID = input.GuestRequestID
+		latest := input.Messages[len(input.Messages)-1]
+		preview := domain.MessageText(latest.Content)
+		if preview == "" {
+			preview = "发送了附件"
+		}
+		runes := []rune(preview)
+		if len(runes) > 88 {
+			preview = string(runes[:88]) + "…"
+		}
+		request.Preview = latest.Name + " · " + preview
+	}
 	text := ""
 	for index := len(request.Messages) - 1; index >= 0; index-- {
 		if request.Messages[index].Role == "user" {
@@ -95,18 +108,20 @@ func (service *Service) CreateRequest(
 			}
 		}
 	}
-	location := service.options.Timezone
-	if location == nil {
-		location = time.Local
-	}
-	now := time.Now().In(location)
-	rule, err := service.repository.ResolveAutoReply(ctx, text, now.Format("15:04"), (int(now.Weekday())+6)%7)
-	if err != nil {
-		return domain.HumanRequest{}, err
-	}
-	if rule != nil {
-		request.AutoReplyRuleID, request.AutoReplyLabel, request.AutoReplyText = rule.ID, rule.Name, rule.ResponseText
-		request.AutoReplyDueAt = now.Add(time.Duration(rule.DelaySeconds) * time.Second).UnixMilli()
+	if input.GuestRequestID == "" {
+		location := service.options.Timezone
+		if location == nil {
+			location = time.Local
+		}
+		now := time.Now().In(location)
+		rule, err := service.repository.ResolveAutoReply(ctx, text, now.Format("15:04"), (int(now.Weekday())+6)%7)
+		if err != nil {
+			return domain.HumanRequest{}, err
+		}
+		if rule != nil {
+			request.AutoReplyRuleID, request.AutoReplyLabel, request.AutoReplyText = rule.ID, rule.Name, rule.ResponseText
+			request.AutoReplyDueAt = now.Add(time.Duration(rule.DelaySeconds) * time.Second).UnixMilli()
+		}
 	}
 	if err := service.repository.CreateRequest(ctx, request); err != nil {
 		return domain.HumanRequest{}, err
@@ -173,7 +188,7 @@ func (service *Service) settleTimeout(
 		return service.repository.CompleteRequest(
 			ctx,
 			requestID,
-			"human_timeout_partial",
+			"human_timeout_partial", domain.ReplyUpload{},
 		)
 	}
 	fallback := service.timeoutFallback()
@@ -243,11 +258,19 @@ func (service *Service) streamIdle() time.Duration {
 	return 2 * time.Minute
 }
 
+func (service *Service) GetReplyFile(ctx context.Context, id string, index int) (domain.ReplyFile, error) {
+	return service.repository.GetReplyFile(ctx, id, index)
+}
+
+func (service *Service) StopGuestReply(ctx context.Context, id string, visibleChars int) (domain.HumanRequest, error) {
+	return service.repository.StopGuestReply(ctx, id, visibleChars)
+}
+
 func (service *Service) CompleteRequest(
 	ctx context.Context,
-	requestID string,
+	requestID string, upload domain.ReplyUpload,
 ) (domain.HumanRequest, error) {
-	return service.repository.CompleteRequest(ctx, requestID, "human_stream")
+	return service.repository.CompleteRequest(ctx, requestID, "human_stream", upload)
 }
 
 func (service *Service) AnswerRequest(
@@ -328,7 +351,7 @@ func (service *Service) processAutoReplies(ctx context.Context) error {
 				}
 			}
 		}
-		if _, err := service.repository.CompleteRequest(ctx, item.ID, "automation"); err != nil {
+		if _, err := service.repository.CompleteRequest(ctx, item.ID, "automation", domain.ReplyUpload{}); err != nil {
 			return err
 		}
 	}
@@ -396,4 +419,12 @@ func maxDuration(a, b time.Duration) time.Duration {
 		return a
 	}
 	return b
+}
+
+func (service *Service) Analytics(ctx context.Context, days int) (domain.Analytics, error) {
+	now := time.Now().UTC()
+	if service.options.Timezone != nil {
+		now = now.In(service.options.Timezone)
+	}
+	return service.repository.Analytics(ctx, now, days)
 }

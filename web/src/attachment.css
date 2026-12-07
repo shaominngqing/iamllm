@@ -1,0 +1,152 @@
+button.attThumb,
+button.attFile {
+  display: inline-flex;
+  vertical-align: top;
+  margin: 4px;
+  cursor: pointer;
+  border: 1px solid #ccd3d8;
+  background: #f6f8fa;
+  color: #223140;
+  border-radius: 10px;
+  overflow: hidden;
+}
+button.attThumb {
+  width: 96px;
+  height: 80px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+button.attThumb img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+}
+button.attFile {
+  max-width: 100%;
+  padding: 9px 12px;
+  gap: 6px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+dialog.attDialog {
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  color: #202128;
+  width: min(820px, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  margin: auto;
+  box-shadow: 0 12px 60px #0003;
+}
+.attDialog::backdrop {
+  background: #171b22a8;
+}
+.attDialog header {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid #dde2e6;
+}
+.attDialog header strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.attDialog header button,
+.attDialog header a {
+  color: #284d65;
+  background: #eef3f6;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 11px;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+.attBody {
+  overflow: auto;
+  padding: 14px;
+  text-align: center;
+  max-height: 72dvh;
+}
+.attBody img,
+.attBody video {
+  max-width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+}
+.attBody audio {
+  max-width: 100%;
+}
+.attBody iframe {
+  width: 100%;
+  height: 65dvh;
+  border: 0;
+}
+.attBody pre {
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    14px/1.65 ui-monospace,
+    monospace;
+}
+.replyFiles {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 5px 0;
+}
+.replyFiles label,
+.replyFiles button {
+  cursor: pointer;
+  border-radius: 8px;
+  background: #f2f5f6;
+  padding: 6px 9px;
+  font-size: 13px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.replyFiles label {
+  position: relative;
+}
+.replyFiles input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.replyFiles label:focus-within {
+  outline: 2px solid currentColor;
+}
+.attPdf nav {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.attPdf nav button {
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #d6dce0;
+  background: white;
+  color: #223140;
+}
+.attPdf nav button:disabled {
+  opacity: 0.45;
+}
+.attPdf canvas {
+  max-width: 100%;
+  height: auto;
+}

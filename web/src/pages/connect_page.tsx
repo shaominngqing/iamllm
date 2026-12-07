@@ -12,7 +12,7 @@ export function ConnectPage() {
   }, []);
 
   const base = (overview?.public_base_url || location.origin).replace(/\/$/, "");
-  const model = overview?.model || "iam-human";
+  const model = overview?.model || "closeai";
 
   async function copy(label: string, value: string) {
     await navigator.clipboard.writeText(value);

@@ -1,13 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 240" role="img" aria-labelledby="title desc">
-  <title id="title">iamllm</title>
-  <desc id="desc">iamllm logo: I am the language model.</desc>
-  <g transform="translate(16 16) scale(.40625)">
-    <rect width="512" height="512" rx="112" fill="#111A16"/>
-    <path fill="#F7F8F3" d="M112 76h288c42 0 76 34 76 76v176c0 42-34 76-76 76H258l-106 72v-72h-40c-42 0-76-34-76-76V152c0-42 34-76 76-76Z"/>
-    <circle cx="256" cy="174" r="30" fill="#111A16"/>
-    <path d="M256 234v70" fill="none" stroke="#111A16" stroke-width="38" stroke-linecap="round"/>
-    <path d="M120 334h82l27-41 42 75 31-56 28 22h62" fill="none" stroke="#B9E83F" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 364 112" aria-label="CloseAI"><g transform="translate(2 8)">  <defs>
+    <linearGradient id="ink" x1="0" x2="1" y1="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop stop-color="#29237b"/><stop offset=".53" stop-color="#5550ce"/><stop offset="1" stop-color="#9285ff"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="url(#ink)" d="M78 41C79 23 66 13 49 14C28 15 13 34 15 53C17 71 30 81 44 79C54 78 59 70 65 59C71 47 81 48 83 54C85 61 77 66 69 63L42 51C31 46 29 37 35 32C41 27 47 32 49 40"/>
+    <path stroke="#463caa" d="M65 59C69 51 74 48 78 49"/>
   </g>
-  <text x="258" y="112" fill="#111A16" font-family="Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="82" font-weight="780" letter-spacing="-4">iamllm</text>
-  <text x="264" y="158" fill="#55705F" font-family="Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="700" letter-spacing="3">I AM THE LANGUAGE MODEL</text>
-</svg>
+</g><text x="112" y="78" fill="#282638" font-family="Arial, sans-serif" font-weight="700" font-size="65" letter-spacing="-4">CloseAI</text></svg>

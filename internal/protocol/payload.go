@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
+	"closeai/internal/domain"
 )
 
 func OpenAIResponse(item domain.HumanRequest) map[string]any {

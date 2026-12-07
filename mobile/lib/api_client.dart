@@ -94,12 +94,29 @@ class APIClient {
     return pair;
   }
 
+  Future<void> setPushToken(String token) async {
+    await _send(
+      '/admin/api/v1/devices/self/push-token',
+      method: token.isEmpty ? 'DELETE' : 'PUT',
+      body: token.isEmpty ? null : {'token': token},
+    );
+  }
+
   Future<List<HumanRequest>> requests({String status = 'pending'}) async {
-    final json = await _send('/admin/api/v1/requests?status=$status&limit=200');
-    return (json['items'] as List)
-        .whereType<Map<String, dynamic>>()
-        .map(HumanRequest.fromJson)
-        .toList();
+    final result = <HumanRequest>[];
+    var cursor = '';
+    do {
+      final json = await _send(
+        '/admin/api/v1/requests?status=$status&limit=200&cursor=${Uri.encodeQueryComponent(cursor)}',
+      );
+      result.addAll(
+        (json['items'] as List).whereType<Map<String, dynamic>>().map(
+          HumanRequest.fromJson,
+        ),
+      );
+      cursor = json['next_cursor'] as String? ?? '';
+    } while (cursor.isNotEmpty);
+    return result;
   }
 
   Future<HumanRequest> request(String id) async =>
@@ -203,6 +220,10 @@ class APIClient {
     await _send('/admin/api/v1/api-keys/$id/revoke', method: 'POST', body: {});
   }
 
+  Future<AnalyticsReport> analytics(int days) async => AnalyticsReport.fromJson(
+    await _send('/admin/api/v1/analytics?days=$days'),
+  );
+
   Future<ServiceOverview> overview() async =>
       ServiceOverview.fromJson(await _send('/admin/api/v1/overview'));
 
@@ -250,6 +271,18 @@ class APIClient {
       '/admin/api/v1/requests/$id/complete',
       method: 'POST',
       body: {},
+    );
+  }
+
+  Future<void> replyWithFiles(
+    String id,
+    String text,
+    List<Map<String, String>> files,
+  ) async {
+    await _send(
+      '/admin/api/v1/requests/$id/complete',
+      method: 'POST',
+      body: {'text': text, 'files': files, 'operator_id': session.deviceId},
     );
   }
 
@@ -345,6 +378,21 @@ class APIClient {
     }
     if (text.isEmpty) return {};
     return jsonDecode(text) as Map<String, dynamic>;
+  }
+
+  Future<Uint8List> attachment(String path) async {
+    Future<http.Response> fetch() => _http.get(
+      uri(path),
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
+    );
+    var response = await fetch();
+    if (response.statusCode == 401) {
+      await refresh();
+      response = await fetch();
+    }
+    if (response.statusCode != 200)
+      throw APIException(response.statusCode, '附件下载失败');
+    return response.bodyBytes;
   }
 
   void close() => _http.close();

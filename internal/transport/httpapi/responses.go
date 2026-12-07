@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/protocol"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/protocol"
+	"closeai/internal/repository"
 )
 
 func (server *Server) responses(w http.ResponseWriter, r *http.Request) {

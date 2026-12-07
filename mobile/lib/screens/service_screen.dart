@@ -5,6 +5,7 @@ import '../api_client.dart';
 import '../app_info.dart';
 import '../design.dart';
 import '../models.dart';
+import 'analytics_screen.dart';
 
 class ServiceScreen extends StatefulWidget {
   const ServiceScreen({super.key, required this.api, required this.onLogout});
@@ -89,6 +90,22 @@ class _ServiceScreenState extends State<ServiceScreen> {
                     ),
                   ),
                 if (overview != null) _ServiceCard(data: overview!),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(CupertinoIcons.chart_bar_alt_fill),
+                    title: const Text('数据看板'),
+                    subtitle: const Text('访客、请求与回复表现'),
+                    trailing: const Icon(
+                      CupertinoIcons.chevron_forward,
+                      size: 16,
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      CupertinoPageRoute(
+                        builder: (_) => AnalyticsScreen(api: widget.api),
+                      ),
+                    ),
+                  ),
+                ),
                 const SectionLabel('公开资料'),
                 if (profile != null)
                   _ProfileCard(profile: profile!, onEdit: editProfile),

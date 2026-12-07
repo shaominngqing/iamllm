@@ -2,7 +2,7 @@
 
 [English](CONTRIBUTING.md) · [简体中文](CONTRIBUTING.zh-CN.md)
 
-Thank you for helping make iamllm better. The project favors software that one person can understand, deploy, and maintain for years; feature count is not the only goal.
+Thank you for helping make CloseAI better. The project favors software that one person can understand, deploy, and maintain for years; feature count is not the only goal.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ Run the full checks before submitting:
 
 ```bash
 make test
-docker build -t iamllm:test .
+docker build -t closeai:test .
 ```
 
 For Web-only changes, run at least `make web`. For Flutter-only changes, run at least `flutter analyze` and `flutter test`.

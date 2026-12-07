@@ -1,19 +1,20 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iamllm_mobile/api_client.dart';
-import 'package:iamllm_mobile/design.dart';
-import 'package:iamllm_mobile/models.dart';
-import 'package:iamllm_mobile/screens/home_shell.dart';
-import 'package:iamllm_mobile/screens/conversation_screen.dart';
+import 'package:closeai_mobile/api_client.dart';
+import 'package:closeai_mobile/design.dart';
+import 'package:closeai_mobile/models.dart';
+import 'package:closeai_mobile/screens/home_shell.dart';
+import 'package:closeai_mobile/screens/conversation_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:iamllm_mobile/screens/login_screen.dart';
-import 'package:iamllm_mobile/session_store.dart';
+import 'package:closeai_mobile/screens/login_screen.dart';
+import 'package:closeai_mobile/session_store.dart';
 
 void main() {
   testWidgets('login never inherits text decoration', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: iamllmTheme(),
+        theme: closeaiTheme(),
         builder: (context, child) => DefaultTextStyle.merge(
           style: const TextStyle(
             decoration: TextDecoration.none,
@@ -41,7 +42,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: iamllmTheme(),
+        theme: closeaiTheme(),
         home: HomeShell(api: _FakeAPI(), onLogout: () async {}),
       ),
     );
@@ -69,6 +70,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('iam-alice'), findsWidgets);
     expect(find.text('这台测试手机'), findsOneWidget);
+
+    await tester.tap(find.text('数据看板'));
+    await tester.pumpAndSettle();
+    expect(find.text('活跃访客'), findsOneWidget);
+    expect(find.text('12-04   7 条请求'), findsOneWidget);
+    await tester.tap(find.text('今天'));
+    await tester.pumpAndSettle();
+    expect(find.text('12:00   1 条请求'), findsOneWidget);
+    await tester.tap(find.text('访客'));
+    await tester.pumpAndSettle();
+    expect(find.text('12:00   1 位已识别访客'), findsOneWidget);
   });
 
   testWidgets('stream chunks render as one assistant message', (tester) async {
@@ -80,7 +92,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: iamllmTheme(),
+        theme: closeaiTheme(),
         home: HomeShell(api: api, onLogout: () async {}),
       ),
     );
@@ -93,12 +105,37 @@ void main() {
     expect(find.text('灵魂在线'), findsNothing);
   });
 
+  testWidgets('guest stop freezes the reply and closes the composer', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _FakeAPI();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConversationScreen(api: api, id: api.sample.id),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '未发送');
+    api.current = HumanRequest.fromJson({
+      'id': api.sample.id,
+      'status': 'answered',
+      'answer_source': 'guest_stop',
+      'answer': '在，',
+    });
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('在，'), findsOneWidget);
+    expect(find.text('访客已停止回复'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+
   testWidgets('retrying a chunk keeps its id and whitespace', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final api = _FakeAPI();
     await tester.pumpWidget(
       MaterialApp(
-        theme: iamllmTheme(),
+        theme: closeaiTheme(),
         home: ConversationScreen(api: api, id: api.sample.id),
       ),
     );
@@ -114,34 +151,87 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('completing an answer closes without a transient error', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  for (final stopped in [false, true]) {
+    testWidgets(
+      'follow new messages after ${stopped ? "a stop" : "an answer"}',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final api = _FakeAPI();
+        final incoming = StreamController<AdminEvent>();
+        addTearDown(incoming.close);
+        api.eventStream = incoming.stream;
+        final old = HumanRequest.fromJson({
+          'id': 'old',
+          'preview': '已有待办',
+          'status': 'pending',
+        });
+        final next = HumanRequest.fromJson({
+          'id': 'next',
+          'preview': '新的提问',
+          'status': 'pending',
+        });
+        api.pending = [api.sample, old];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: closeaiTheme(),
+            home: HomeShell(api: api, onLogout: () async {}),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('在吗').first);
+        await tester.pumpAndSettle();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: iamllmTheme(),
-        home: HomeShell(api: _FakeAPI(), onLogout: () async {}),
-      ),
+        if (stopped) {
+          api.current = HumanRequest.fromJson({
+            'id': api.sample.id,
+            'preview': '在吗',
+            'status': 'answered',
+            'answer': '在，',
+            'answer_source': 'guest_stop',
+          });
+          api.pending = [old];
+          await tester.pump(const Duration(seconds: 2));
+        } else {
+          await tester.tap(find.text('完成'));
+        }
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(find.text('在吗'), findsWidgets);
+        expect(find.text(stopped ? '访客已停止回复' : '在，灵魂在线。'), findsOneWidget);
+        expect(find.text('已有待办'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+
+        api.pending = [next, old];
+        incoming.add(AdminEvent(1, 'request.created', next.id, {}));
+        await tester.pumpAndSettle();
+        expect(find.text('新的提问'), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
+        await tester.enterText(find.byType(TextField), '正在回复');
+        api.pending!.insert(
+          0,
+          HumanRequest.fromJson({
+            'id': 'later',
+            'preview': '稍后的提问',
+            'status': 'pending',
+          }),
+        );
+        incoming.add(AdminEvent(2, 'request.created', 'later', {}));
+        await tester.pumpAndSettle();
+        expect(find.text('正在回复'), findsOneWidget);
+        expect(find.text('稍后的提问'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      },
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('在吗').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('完成'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('等待你的回复 · 1'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  }
 }
 
 class _FakeAPI extends APIClient {
   _FakeAPI() : super(SessionStore());
+
+  HumanRequest? current;
+  List<HumanRequest>? pending;
+  Stream<AdminEvent> eventStream = const Stream.empty();
 
   HumanRequest get sample => HumanRequest(
     id: 'req_mobile',
@@ -160,14 +250,15 @@ class _FakeAPI extends APIClient {
   );
 
   @override
-  Stream<AdminEvent> events() => const Stream.empty();
+  Stream<AdminEvent> events() => eventStream;
 
   @override
   Future<List<HumanRequest>> requests({String status = 'pending'}) async =>
-      status == 'pending' ? [sample] : [];
+      status == 'pending' ? pending ?? [sample] : [];
 
   @override
-  Future<HumanRequest> request(String id) async => sample;
+  Future<HumanRequest> request(String id) async =>
+      pending?.where((item) => item.id == id).firstOrNull ?? current ?? sample;
 
   @override
   Future<HumanRequest> markRead(String id) async => sample;
@@ -192,7 +283,15 @@ class _FakeAPI extends APIClient {
   }
 
   @override
-  Future<void> complete(String id) async {}
+  Future<void> complete(String id) async {
+    pending?.removeWhere((item) => item.id == id);
+    current = HumanRequest.fromJson({
+      'id': id,
+      'preview': '在吗',
+      'status': 'answered',
+      'answer': sample.streamedAnswer,
+    });
+  }
 
   @override
   Future<void> answer(String id, String content) async {}
@@ -238,6 +337,24 @@ class _FakeAPI extends APIClient {
     chunkDelayMs: 10,
     chunkChars: 3,
   );
+
+  @override
+  Future<AnalyticsReport> analytics(int days) async {
+    const start = '2026-12-04T12:00:00+08:00';
+    return AnalyticsReport.fromJson({
+      'start': start,
+      'as_of': start,
+      'timezone': 'Asia/Shanghai',
+      'days': days,
+      'requests': days,
+      'visitors': 1,
+      'outcomes': {'answered': days, 'stopped': 0, 'pending': 0, 'expired': 0},
+      'sources': {'guest_chat': days},
+      'trend': [
+        {'start': start, 'requests': days, 'visitors': 1},
+      ],
+    });
+  }
 
   @override
   Future<ModelProfile> profile() async => ModelProfile(

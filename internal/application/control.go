@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 var (
@@ -224,6 +224,10 @@ func (service *ControlService) Devices(ctx context.Context) ([]domain.AdminDevic
 }
 func (service *ControlService) RevokeDevice(ctx context.Context, id string) error {
 	return service.repository.RevokeDevice(ctx, id)
+}
+
+func (service *ControlService) SetPushToken(ctx context.Context, deviceID, token string) error {
+	return service.repository.SetPushToken(ctx, deviceID, token)
 }
 
 func (service *ControlService) UpdateDeviceMetadata(ctx context.Context, id string, item domain.AdminDevice) error {

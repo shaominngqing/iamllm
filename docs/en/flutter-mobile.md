@@ -6,7 +6,7 @@
 
 Implemented capabilities include:
 
-- QR pairing, an eight-character one-time code, and administrator fallback login;
+- QR pairing, an eight-digit one-time code, and administrator fallback login;
 - Keychain/Keystore storage and automatic refresh-token rotation;
 - pending, answered, and expired queues;
 - iOS-oriented four-tab navigation and narrow-screen layouts;
@@ -36,23 +36,18 @@ flutter pub get
 flutter run
 ```
 
-The app contains no server address. A web-generated QR code uses:
+## First pairing
 
-```text
-iamllm://pair?server=<instance-url>&code=<one-time-code>
-```
+1. In the web console, choose **Service & devices → Connect a device**, then scan the QR code in the app. It carries the instance URL and an eight-digit, single-use code valid for ten minutes. You can also enter both values manually.
+2. If iOS asks for network access, allow it. On a DNS lookup failure, the app retries every two seconds up to ten times. If it is still offline, use the retry action to reuse the scan. Generate a new code if the server reports it is invalid or expired.
+3. Once signed in, you can finish a reply or receive a visitor interruption and stay in the same conversation. Editing a draft keeps it in focus. Open **Settings → Analytics** to see request and visitor metrics.
 
-After scanning, the app validates the scheme, address, and code before calling the pairing API.
+## iPhone notifications
 
-HTTP is available for local development; the Android manifest and iOS Info.plist allow local debug connections. Production builds must connect to HTTPS and use the deployer's own application identity and signing.
+In Xcode, select your development team and bundle ID for Runner. Enable Push Notifications on the App ID and sign the app with a matching provisioning profile. You can install a development-signed Release build on a registered iPhone. Development profiles use the APNs sandbox. TestFlight and App Store distributions normally use production. Check the signed app’s `aps-environment` entitlement. [Apple entitlement reference](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment)
 
-## Release preparation
+After configuring APNs on the server, sign in to the app and allow notifications. A new request awaiting a human reply triggers a generic alert. Tapping it opens the relevant conversation. Check notification authorization in iOS Settings. For server variables, mounts, and verification, see [Operations](operations.md#ios-apns).
 
-The deployer still owns:
+## Distribution
 
-- Bundle ID / applicationId, display name, icons, and launch assets;
-- Apple Developer and Android keystore signing;
-- an optional APNs/FCM gateway referenced by `IAMLLM_NOTIFICATION_WEBHOOK_URL`;
-- privacy policy, crash-reporting choices, and store materials.
-
-Push notifications should wake and alert the app without embedding complete conversation content. The application fetches authoritative state through the Admin API after opening.
+Use HTTPS for public instances. Configure your own application identifiers and signing. Configure your Android release keystore before distribution and prepare privacy and store materials for store releases.

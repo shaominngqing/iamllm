@@ -2,23 +2,23 @@
 
 [English](operations.md) · [简体中文](../zh-CN/operations.md)
 
-iamllm defaults to one Go service and SQLite. Operations should keep four things reliable: HTTPS, persistence, backups, and secret management.
+CloseAI defaults to one Go service and SQLite. Operations should keep four things reliable: HTTPS, persistence, backups, and secret management.
 
-![Single-server iamllm deployment](../images/deployment.en.svg)
+![Single-server CloseAI deployment](../images/deployment.en.svg)
 
 ## Health and logs
 
 ```bash
 curl https://llm.example.com/health
 docker compose ps
-docker compose logs --tail=200 iamllm
+docker compose logs --tail=200 closeai
 ```
 
 The container has its own health check. Inactivity does not suspend a self-hosted server; configuration and SQLite remain available while the host and container run.
 
 ## Data location
 
-Compose uses the `iamllm-data` named volume:
+Compose uses the `closeai-data` named volume:
 
 ```text
 /data/iamllm.db
@@ -33,19 +33,19 @@ docker compose down -v
 docker volume rm iamllm_iamllm-data
 ```
 
-The actual volume name can vary with the Compose project name; inspect it with `docker volume ls`.
+The default Docker volume name is `iamllm_iamllm-data`. To select an existing volume, set `CLOSEAI_DATA_VOLUME` in the Compose environment. Run `docker compose config --volumes` to inspect the Compose volume declarations.
 
 ## Online backup
 
 If the image contains the SQLite CLI:
 
 ```bash
-docker compose exec iamllm \
-  sqlite3 /data/iamllm.db '.backup /data/iamllm-backup.db'
+docker compose exec closeai \
+  sqlite3 /data/iamllm.db '.backup /data/closeai-backup.db'
 
 docker compose cp \
-  iamllm:/data/iamllm-backup.db \
-  ./iamllm-backup-$(date +%Y%m%d-%H%M%S).db
+  closeai:/data/closeai-backup.db \
+  ./closeai-backup-$(date +%Y%m%d-%H%M%S).db
 ```
 
 Backups contain conversations, key hashes, automation, and device records. Encrypt them and restrict access.
@@ -55,7 +55,7 @@ Backups contain conversations, key hashes, automation, and device records. Encry
 If SQLite CLI is unavailable, stop the service before copying the database:
 
 ```bash
-docker compose stop iamllm
+docker compose stop closeai
 ```
 
 Copying while the service runs requires `iamllm.db`, `iamllm.db-wal`, and `iamllm.db-shm` together; otherwise the backup may be inconsistent.
@@ -75,9 +75,9 @@ Restore overwrites state. Never perform it without preserving the current databa
 Back up, then rebuild from the new source:
 
 ```bash
-docker compose build --pull iamllm
-docker compose up -d iamllm
-docker compose logs -f --tail=100 iamllm
+docker compose build --pull closeai
+docker compose up -d closeai
+docker compose logs -f --tail=100 closeai
 ```
 
 The process initializes the database schema at startup. Released schema changes must use forward migrations and must not require manual SQL.
@@ -89,7 +89,7 @@ If health fails, preserve logs and backup, then return to the previous image. Do
 Human answers may wait for minutes and every chunk should reach callers immediately. A proxy must:
 
 - disable response buffering and caching;
-- use a read timeout longer than `IAMLLM_RESPONSE_TIMEOUT_SECONDS`;
+- use a read timeout longer than `CLOSEAI_RESPONSE_TIMEOUT_SECONDS`;
 - preserve HTTP/1.1 long-lived connections;
 - accept request bodies large enough for images and files.
 
@@ -116,10 +116,10 @@ CDNs can impose their own duration and body limits. If a connection always close
 ## Timeouts and automatic streaming
 
 ```dotenv
-IAMLLM_RESPONSE_TIMEOUT_SECONDS=300
-IAMLLM_STREAM_IDLE_TIMEOUT_SECONDS=120
-IAMLLM_STREAM_CHUNK_DELAY_MS=10
-IAMLLM_STREAM_CHUNK_CHARS=3
+CLOSEAI_RESPONSE_TIMEOUT_SECONDS=300
+CLOSEAI_STREAM_IDLE_TIMEOUT_SECONDS=120
+CLOSEAI_STREAM_CHUNK_DELAY_MS=10
+CLOSEAI_STREAM_CHUNK_CHARS=3
 ```
 
 - `RESPONSE_TIMEOUT`: total time available for an answer flow.
@@ -150,11 +150,35 @@ The console records device name, platform, model, connection time, last activity
 An optional self-hosted notification gateway can receive new-pending-request alerts:
 
 ```dotenv
-IAMLLM_NOTIFICATION_WEBHOOK_URL=https://notify.example.com/iamllm
-IAMLLM_NOTIFICATION_WEBHOOK_TIMEOUT_SECONDS=5
+CLOSEAI_NOTIFICATION_WEBHOOK_URL=https://notify.example.com/closeai
+CLOSEAI_NOTIFICATION_WEBHOOK_TIMEOUT_SECONDS=5
 ```
 
 The webhook is an alert path, not an authentication channel. Do not include owner secrets or complete private context unless you explicitly trust that data boundary.
+
+## iOS APNs
+
+1. Create an APNs key authorized for your app’s topic and environment. Store its `.p8` file on the server and grant read access to the service account. [Apple provider key guide](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns)
+2. Set these variables in the server environment. A development-signed Release build uses `sandbox`. Use `production` for a build signed with the production entitlement. Each CloseAI instance sends to one APNs environment and topic.
+
+```dotenv
+CLOSEAI_APNS_KEY_FILE=/run/secrets/closeai-apns.p8
+CLOSEAI_APNS_KEY_ID=<Apple Key ID>
+CLOSEAI_APNS_TEAM_ID=<Apple Team ID>
+CLOSEAI_APNS_TOPIC=<iOS bundle ID>
+CLOSEAI_APNS_ENVIRONMENT=sandbox
+```
+
+3. For Compose, add the following read-only bind mount to `compose.override.yaml`, make the key readable by UID 10001, then run `docker compose up -d closeai`. For systemd, set `CLOSEAI_APNS_KEY_FILE` to the host path readable by the service user and restart the service after updating its environment.
+
+```yaml
+services:
+  closeai:
+    volumes:
+      - /etc/closeai/apns.p8:/run/secrets/closeai-apns.p8:ro
+```
+
+4. Allow notifications on a paired iPhone, put the app in the background, and send a message from `/chat`. A generic alert should open that conversation when tapped. If no alert appears, check iOS notification permissions and the server logs for `APNs configuration failed` or `APNs send failed`. Verify the team ID, bundle ID, and APNs environment.
 
 ## Single-instance limit
 

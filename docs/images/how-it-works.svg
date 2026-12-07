@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" role="img" aria-labelledby="title desc">
-  <title id="title">iamllm 工作流程</title>
-  <desc id="desc">客户端通过标准模型协议向 iamllm 发问，自动回复或真人回答后，以流式响应返回客户端。</desc>
+  <title id="title">CloseAI 工作流程</title>
+  <desc id="desc">客户端通过标准模型协议向 CloseAI 发问，自动回复或真人回答后，以流式响应返回客户端。</desc>
   <defs>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
       <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#102017" flood-opacity=".10"/>
@@ -15,7 +15,7 @@
   </defs>
   <rect width="1280" height="620" rx="36" fill="#F4F6F2"/>
   <text x="64" y="74" fill="#111A16" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="34" font-weight="760">一句话发出去，经过的不是神经网络，是你</text>
-  <text x="64" y="110" fill="#607267" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">调用方继续使用标准模型 API；iamllm 负责排队、提醒、等待和协议转换。</text>
+  <text x="64" y="110" fill="#607267" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">调用方继续使用标准模型 API；CloseAI 负责排队、提醒、等待和协议转换。</text>
 
   <g filter="url(#shadow)">
     <rect x="64" y="168" width="278" height="330" rx="28" fill="#FFFFFF"/>
@@ -37,7 +37,7 @@
     <rect x="494" y="176" width="66" height="66" rx="18" fill="url(#accent)"/>
     <circle cx="527" cy="199" r="7" fill="#111A16"/>
     <path d="M527 217v15M507 238h13l7-10 10 18 8-13 8 5h12" fill="none" stroke="#111A16" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="494" y="292" fill="#B9E83F" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" letter-spacing="2">02 · IAMLLM</text>
+    <text x="494" y="292" fill="#B9E83F" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" letter-spacing="2">02 · CloseAI</text>
     <text x="494" y="335" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="29" font-weight="760">协议变成待回答会话</text>
     <text x="494" y="374" fill="#C7D1CB" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17">上下文 · 图片 · 文件 · 工具</text>
     <g>

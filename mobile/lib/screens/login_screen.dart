@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import '../api_client.dart';
 import '../design.dart';
@@ -15,8 +17,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginState extends State<LoginScreen> {
-  bool busy = false;
+  PairingPayload? retryPayload;
+  String status = '';
   String error = '';
+  bool get busy => status.isNotEmpty;
 
   Future<void> scan() async {
     final payload = await Navigator.push<PairingPayload>(
@@ -24,17 +28,47 @@ class _LoginState extends State<LoginScreen> {
       CupertinoPageRoute(builder: (_) => const ScanPairingScreen()),
     );
     if (payload == null || !mounted) return;
+    await connect(payload);
+  }
+
+  Future<void> connect(PairingPayload payload) async {
+    if (busy) return;
     setState(() {
-      busy = true;
+      retryPayload = null;
+      status = '正在连接服务器…';
       error = '';
     });
-    try {
-      await widget.api.pair(payload.server, payload.code);
-      widget.onDone();
-    } catch (e) {
-      if (mounted) setState(() => error = '$e');
-    } finally {
-      if (mounted) setState(() => busy = false);
+    for (var attempt = 0; mounted; attempt++) {
+      try {
+        await widget.api.pair(payload.server, payload.code);
+      } catch (e) {
+        if (!mounted) return;
+        // A failed DNS lookup happens before the one-time code is sent.
+        final lookupFailed =
+            e is SocketException && e.message.startsWith('Failed host lookup');
+        if (lookupFailed && attempt < 10) {
+          if (attempt == 0) setState(() => status = '正在等待网络，如有提示请允许联网…');
+          await Future<void>.delayed(const Duration(seconds: 2));
+          continue;
+        }
+        setState(() {
+          status = '';
+          if (e is APIException) {
+            error = e.message;
+          } else {
+            retryPayload = payload;
+            error = lookupFailed
+                ? '暂时无法连接服务器。请确认已允许 CloseAI 使用网络，然后重试。'
+                : '配对未完成。请检查网络连接后重试。';
+          }
+        });
+        return;
+      }
+      if (mounted) {
+        setState(() => status = '');
+        widget.onDone();
+      }
+      return;
     }
   }
 
@@ -81,10 +115,10 @@ class _LoginState extends State<LoginScreen> {
                   ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            '在网页控制台打开「服务与设备 → 连接新设备」',
+          Text(
+            busy ? status : '在网页控制台打开「服务与设备 → 连接新设备」',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: CupertinoColors.secondaryLabel,
               fontSize: 12,
               height: 1.45,
@@ -93,6 +127,11 @@ class _LoginState extends State<LoginScreen> {
           if (error.isNotEmpty) ...[
             const SizedBox(height: 18),
             _ErrorBanner(text: error),
+            if (retryPayload case final payload?)
+              CupertinoButton(
+                onPressed: () => connect(payload),
+                child: const Text('用刚才的二维码重试'),
+              ),
           ],
           const SizedBox(height: 34),
           const Padding(
@@ -117,7 +156,7 @@ class _LoginState extends State<LoginScreen> {
                   icon: CupertinoIcons.number,
                   title: '输入配对码',
                   subtitle: '适合相机不可用时',
-                  onTap: () => manual(_ManualMode.pairingCode),
+                  onTap: busy ? null : () => manual(_ManualMode.pairingCode),
                 ),
                 const Padding(
                   padding: EdgeInsets.only(left: 58),
@@ -130,7 +169,7 @@ class _LoginState extends State<LoginScreen> {
                   icon: CupertinoIcons.person_crop_circle,
                   title: '管理员账号登录',
                   subtitle: '仅作为部署者备用入口',
-                  onTap: () => manual(_ManualMode.account),
+                  onTap: busy ? null : () => manual(_ManualMode.account),
                 ),
               ],
             ),
@@ -214,7 +253,7 @@ class _AlternativeTile extends StatelessWidget {
   });
   final IconData icon;
   final String title, subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => CupertinoButton(
     padding: EdgeInsets.zero,

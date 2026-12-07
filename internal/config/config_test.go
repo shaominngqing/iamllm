@@ -8,7 +8,7 @@ import (
 
 func TestLoadUsesSelfHostedDefaults(t *testing.T) {
 	values := map[string]string{
-		"IAMLLM_API_KEY": "sk-test-api-key",
+		"CLOSEAI_API_KEY": "sk-test-api-key",
 	}
 	settings, err := load(func(name string) string { return values[name] })
 	if err != nil {
@@ -30,25 +30,25 @@ func TestLoadUsesSelfHostedDefaults(t *testing.T) {
 
 func TestProductionRequiresSeparateStrongAdminToken(t *testing.T) {
 	values := map[string]string{
-		"IAMLLM_ENV":            "production",
-		"IAMLLM_API_KEY":        "sk-123456789012345678901234567890",
-		"IAMLLM_MODEL_NAME":     "human-model",
-		"IAMLLM_ADMIN_PASSWORD": "a-strong-admin-password",
-		"IAMLLM_SESSION_SECRET": "a-session-secret-that-is-longer-than-thirty-two-characters",
+		"CLOSEAI_ENV":            "production",
+		"CLOSEAI_API_KEY":        "sk-123456789012345678901234567890",
+		"CLOSEAI_MODEL_NAME":     "human-model",
+		"CLOSEAI_ADMIN_PASSWORD": "a-strong-admin-password",
+		"CLOSEAI_SESSION_SECRET": "a-session-secret-that-is-longer-than-thirty-two-characters",
 	}
 	_, err := load(func(name string) string { return values[name] })
-	if err == nil || !strings.Contains(err.Error(), "IAMLLM_ADMIN_API_TOKEN") {
+	if err == nil || !strings.Contains(err.Error(), "CLOSEAI_ADMIN_API_TOKEN") {
 		t.Fatalf("expected admin token error, got %v", err)
 	}
 }
 
 func TestProductionAPIKeyUsesCompatiblePrefix(t *testing.T) {
 	values := map[string]string{
-		"IAMLLM_ENV":             "production",
-		"IAMLLM_API_KEY":         "human-key-with-more-than-twenty-four-characters",
-		"IAMLLM_ADMIN_API_TOKEN": "admin-token-with-more-than-twenty-four-characters",
-		"IAMLLM_ADMIN_PASSWORD":  "a-strong-admin-password",
-		"IAMLLM_SESSION_SECRET":  "a-session-secret-that-is-longer-than-thirty-two-characters",
+		"CLOSEAI_ENV":             "production",
+		"CLOSEAI_API_KEY":         "human-key-with-more-than-twenty-four-characters",
+		"CLOSEAI_ADMIN_API_TOKEN": "admin-token-with-more-than-twenty-four-characters",
+		"CLOSEAI_ADMIN_PASSWORD":  "a-strong-admin-password",
+		"CLOSEAI_SESSION_SECRET":  "a-session-secret-that-is-longer-than-thirty-two-characters",
 	}
 	_, err := load(func(name string) string { return values[name] })
 	if err == nil || !strings.Contains(err.Error(), "must start with sk-") {

@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:file_selector/file_selector.dart';
+import 'package:image_picker/image_picker.dart' show ImagePicker;
+import 'package:open_filex/open_filex.dart';
+import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,9 +15,15 @@ import '../models.dart';
 part 'conversation_widgets.dart';
 
 class ConversationScreen extends StatefulWidget {
-  const ConversationScreen({super.key, required this.api, required this.id});
+  const ConversationScreen({
+    super.key,
+    required this.api,
+    required this.id,
+    this.onWaiting,
+  });
   final APIClient api;
   final String id;
+  final Future<void> Function()? onWaiting;
   @override
   State<ConversationScreen> createState() => _ConversationState();
 }
@@ -21,10 +31,10 @@ class ConversationScreen extends StatefulWidget {
 class _ConversationState extends State<ConversationScreen> {
   HumanRequest? item;
   List<ChatMessage> rawMessages = [];
+  List<XFile> files = [];
   List<QuickReply> quickReplies = [];
   final text = TextEditingController(), scroll = ScrollController();
   bool busy = false,
-      closing = false,
       draftReady = false,
       nearBottom = true,
       newBelow = false,
@@ -50,13 +60,17 @@ class _ConversationState extends State<ConversationScreen> {
       if (mounted) setState(() => quickReplies = value);
     });
     timer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (!closing && !busy) load(quiet: true);
+      if (busy) return;
+      if (item == null || item!.status == 'pending') {
+        load(quiet: true);
+      } else {
+        widget.onWaiting?.call();
+      }
     });
   }
 
   @override
   void dispose() {
-    closing = true;
     timer?.cancel();
     draftTimer?.cancel();
     text.removeListener(scheduleDraft);
@@ -92,7 +106,7 @@ class _ConversationState extends State<ConversationScreen> {
   }
 
   void scheduleDraft() {
-    if (!draftReady || closing) return;
+    if (!draftReady || item?.status != 'pending') return;
     if (sendState == 'failed' &&
         (failedAction != 'chunk' || text.text != failedContent)) {
       setState(() {
@@ -117,10 +131,10 @@ class _ConversationState extends State<ConversationScreen> {
   }
 
   Future<void> load({bool quiet = false}) async {
-    if (closing) return;
+    if (!mounted) return;
     try {
       final value = await widget.api.request(widget.id);
-      if (!mounted || closing) return;
+      if (!mounted) return;
       final previous = item;
       final firstLoad = previous == null;
       final hasNewFlow =
@@ -133,7 +147,7 @@ class _ConversationState extends State<ConversationScreen> {
         text.text = value.draft;
         if (value.draft.isEmpty) {
           SharedPreferences.getInstance().then((prefs) {
-            if (!mounted || closing || text.text.isNotEmpty) return;
+            if (!mounted || text.text.isNotEmpty) return;
             final local = prefs.getString(draftKey) ?? '';
             if (local.isNotEmpty) text.text = local;
           });
@@ -146,6 +160,10 @@ class _ConversationState extends State<ConversationScreen> {
         lastSavedDraft = value.draft;
         text.text = value.draft;
       }
+      if (previous?.status == 'pending' && value.status != 'pending') {
+        draftTimer?.cancel();
+        FocusScope.of(context).unfocus();
+      }
       setState(() {
         item = value;
         error = '';
@@ -155,7 +173,7 @@ class _ConversationState extends State<ConversationScreen> {
         widget.api.markRead(widget.id).catchError((_) => value);
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !closing && scroll.hasClients) {
+        if (mounted && scroll.hasClients) {
           if (firstLoad || nearBottom)
             scrollToLatest(animate: !firstLoad);
           else if (hasNewFlow)
@@ -163,13 +181,36 @@ class _ConversationState extends State<ConversationScreen> {
         }
       });
     } catch (e) {
-      if (!quiet && mounted && !closing) setState(() => error = '$e');
+      if (!quiet && mounted) setState(() => error = '$e');
+    }
+  }
+
+  Future<void> pickFiles(bool photos) async {
+    try {
+      final selected = photos
+          ? await ImagePicker().pickMultiImage(requestFullMetadata: false)
+          : await openFiles();
+      if (!mounted || selected.isEmpty) return;
+      final next = [...files, ...selected];
+      final sizes = await Future.wait(next.map((file) => file.length()));
+      if (!mounted) return;
+      if (next.length > 8 || sizes.fold(0, (a, b) => a + b) > 8 * 1024 * 1024) {
+        snack('一次最多 8 个附件，合计 8 MB');
+        return;
+      }
+      setState(() => files = next);
+    } catch (e) {
+      if (mounted) snack('选择附件失败：$e');
     }
   }
 
   Future<void> sendChunk([String? retryValue]) async {
     final current = item;
     if (busy || current == null) return;
+    if (files.isNotEmpty) {
+      await finish();
+      return;
+    }
     final value = retryValue ?? text.text;
     if (value.trim().isEmpty) {
       if (current.streamChunkCount == 0) {
@@ -209,7 +250,7 @@ class _ConversationState extends State<ConversationScreen> {
           failedChunkId = chunkId;
         });
     } finally {
-      if (mounted && !closing) setState(() => busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -221,8 +262,20 @@ class _ConversationState extends State<ConversationScreen> {
       failedAction = '';
     });
     try {
-      await widget.api.complete(widget.id);
-      closeHandled();
+      if (files.isEmpty) {
+        await widget.api.complete(widget.id);
+      } else {
+        final payload = await Future.wait(
+          files.map(
+            (file) async => {
+              'name': file.name,
+              'data': base64Encode(await file.readAsBytes()),
+            },
+          ),
+        );
+        await widget.api.replyWithFiles(widget.id, text.text, payload);
+      }
+      await load();
     } catch (_) {
       if (mounted)
         setState(() {
@@ -230,11 +283,15 @@ class _ConversationState extends State<ConversationScreen> {
           failedAction = 'complete';
         });
     } finally {
-      if (mounted && !closing) setState(() => busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
   Future<void> direct() async {
+    if (files.isNotEmpty) {
+      await finish();
+      return;
+    }
     if (text.text.trim().isEmpty || busy) return;
     setState(() {
       busy = true;
@@ -243,8 +300,7 @@ class _ConversationState extends State<ConversationScreen> {
     });
     try {
       await widget.api.answer(widget.id, text.text.trim());
-      text.clear();
-      closeHandled();
+      await load();
     } catch (_) {
       if (mounted)
         setState(() {
@@ -252,7 +308,7 @@ class _ConversationState extends State<ConversationScreen> {
           failedAction = 'direct';
         });
     } finally {
-      if (mounted && !closing) setState(() => busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -351,11 +407,11 @@ class _ConversationState extends State<ConversationScreen> {
     setState(() => busy = true);
     try {
       await widget.api.answerTool(widget.id, selected, result);
-      closeHandled();
+      await load();
     } catch (e) {
       snack('$e');
     } finally {
-      if (mounted && !closing) setState(() => busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -372,19 +428,10 @@ class _ConversationState extends State<ConversationScreen> {
   }
 
   void snack(String value) {
-    if (mounted && !closing)
+    if (mounted)
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(value)));
-  }
-
-  void closeHandled() {
-    if (!mounted || closing) return;
-    closing = true;
-    timer?.cancel();
-    draftTimer?.cancel();
-    FocusManager.instance.primaryFocus?.unfocus();
-    Navigator.of(context).pop(true);
   }
 
   void showViewOptions() {
@@ -501,11 +548,15 @@ class _ConversationState extends State<ConversationScreen> {
                                         api: widget.api,
                                       ),
                                     ),
-                                if (tab == 'chat' && visibleAnswer.isNotEmpty)
+                                if (tab == 'chat' &&
+                                    (visibleAnswer.isNotEmpty ||
+                                        current.replyParts.isNotEmpty))
                                   _Bubble(
                                     message: ChatMessage(
                                       'assistant',
-                                      visibleAnswer,
+                                      current.replyParts.isEmpty
+                                          ? visibleAnswer
+                                          : current.replyParts,
                                     ),
                                     api: widget.api,
                                     streamState: current.status == 'pending'
@@ -513,6 +564,11 @@ class _ConversationState extends State<ConversationScreen> {
                                               ? 'sent'
                                               : sendState
                                         : '',
+                                  ),
+                                if (tab == 'chat' && current.guestStopped)
+                                  const Text(
+                                    '访客已停止回复',
+                                    style: TextStyle(color: AppColors.muted),
                                   ),
                               ],
                             ),
@@ -550,6 +606,10 @@ class _ConversationState extends State<ConversationScreen> {
                 if (current.status == 'pending' && tab == 'chat')
                   _Composer(
                     current: current,
+                    files: files,
+                    onPick: pickFiles,
+                    onRemove: (i) =>
+                        setState(() => files = [...files]..removeAt(i)),
                     controller: text,
                     busy: busy,
                     sendState: sendState,

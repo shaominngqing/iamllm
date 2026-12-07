@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"iamllm/internal/application"
-	"iamllm/internal/domain"
+	"closeai/internal/application"
+	"closeai/internal/domain"
 )
 
 func (server *Server) followTextStream(w http.ResponseWriter, r *http.Request, item domain.HumanRequest, send func(string)) (domain.HumanRequest, error) {

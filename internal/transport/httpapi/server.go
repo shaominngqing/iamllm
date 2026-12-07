@@ -18,10 +18,10 @@ import (
 	"sync"
 	"time"
 
-	"iamllm/internal/application"
-	"iamllm/internal/buildinfo"
-	"iamllm/internal/config"
-	"iamllm/internal/webassets"
+	"closeai/internal/application"
+	"closeai/internal/buildinfo"
+	"closeai/internal/config"
+	"closeai/internal/webassets"
 )
 
 type contextKey string
@@ -61,7 +61,13 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /openapi.json", server.openAPI)
 	server.mux.HandleFunc("GET /admin", server.webApp)
 	server.mux.HandleFunc("GET /admin/", server.webApp)
-	server.mux.HandleFunc("GET /playground", server.webApp)
+	server.mux.Handle("GET /playground", http.RedirectHandler("/chat", http.StatusPermanentRedirect))
+	server.mux.HandleFunc("GET /chat", server.webApp)
+	server.mux.HandleFunc("POST /chat/api/messages/{id}", server.guestMessage)
+	server.mux.HandleFunc("GET /chat/api/messages/{id}/reply-files/{index}", server.replyFile)
+	server.mux.Handle("GET /admin/api/v1/requests/{id}/reply-files/{index}", server.requireAdmin(http.HandlerFunc(server.replyFile)))
+	server.mux.HandleFunc("PATCH /chat/api/messages/{id}", server.guestMessage)
+	server.mux.HandleFunc("GET /chat/api/messages/{id}", server.guestMessage)
 	server.mux.HandleFunc("GET /favicon.svg", server.webRootAsset)
 	server.mux.HandleFunc("GET /assets/{path...}", server.webAsset)
 
@@ -80,6 +86,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /admin/api/v1/auth/login", server.adminLogin)
 	server.mux.HandleFunc("POST /admin/api/v1/auth/pair", server.adminPair)
 	server.mux.HandleFunc("POST /admin/api/v1/auth/refresh", server.adminRefresh)
+	server.mux.Handle("GET /admin/api/v1/analytics", server.requireAdmin(http.HandlerFunc(server.adminAnalytics)))
 	server.mux.Handle("GET /admin/api/v1/overview", server.requireAdmin(http.HandlerFunc(server.adminOverview)))
 	server.mux.Handle("GET /admin/api/v1/events", server.requireAdmin(http.HandlerFunc(server.adminEvents)))
 	server.mux.Handle("GET /admin/api/v1/requests", server.requireAdmin(http.HandlerFunc(server.adminRequests)))
@@ -111,12 +118,14 @@ func (server *Server) routes() {
 	server.mux.Handle("POST /admin/api/v1/api-keys/{id}/revoke", server.requireAdmin(http.HandlerFunc(server.adminRevokeAPIKey)))
 	server.mux.Handle("POST /admin/api/v1/pairing-codes", server.requireAdmin(http.HandlerFunc(server.adminPairingCode)))
 	server.mux.Handle("GET /admin/api/v1/devices", server.requireAdmin(http.HandlerFunc(server.adminDevices)))
+	server.mux.Handle("PUT /admin/api/v1/devices/self/push-token", server.requireAdmin(http.HandlerFunc(server.adminPushToken)))
+	server.mux.Handle("DELETE /admin/api/v1/devices/self/push-token", server.requireAdmin(http.HandlerFunc(server.adminPushToken)))
 	server.mux.Handle("PUT /admin/api/v1/devices/self", server.requireAdmin(http.HandlerFunc(server.adminUpdateCurrentDevice)))
 	server.mux.Handle("DELETE /admin/api/v1/devices/{id}", server.requireAdmin(http.HandlerFunc(server.adminRevokeDevice)))
 }
 
 func (server *Server) root(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/admin", http.StatusTemporaryRedirect)
+	http.Redirect(w, r, "/chat", http.StatusTemporaryRedirect)
 }
 func (server *Server) health(w http.ResponseWriter, r *http.Request) {
 	pending, err := server.service.PendingCount(r.Context())
@@ -202,7 +211,11 @@ type applicationRequestOwner interface {
 }
 
 func (server *Server) webApp(w http.ResponseWriter, r *http.Request) {
-	data, err := fs.ReadFile(server.web, "index.html")
+	name := "index.html"
+	if r.URL.Path == "/chat" {
+		name = "chat.html"
+	}
+	data, err := fs.ReadFile(server.web, name)
 	if err != nil {
 		http.Error(w, "console unavailable", 500)
 		return
@@ -292,7 +305,7 @@ func (server *Server) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self'; script-src 'self'; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self'; script-src 'self'; connect-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; font-src 'self' blob: data:; object-src 'none'")
 		if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}

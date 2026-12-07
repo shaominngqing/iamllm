@@ -2,6 +2,7 @@
 .env.production
 .env.local
 .env.go
+*.p8
 .DS_Store
 data/
 artifacts/

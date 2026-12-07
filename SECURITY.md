@@ -2,7 +2,7 @@
 
 [English](SECURITY.md) · [简体中文](SECURITY.zh-CN.md)
 
-iamllm stores model requests, human replies, attachment metadata, administrator devices, and credential hashes. Treat a deployment as a production service containing private conversations, not as a static website.
+CloseAI stores model requests, human replies, attachment metadata, administrator devices, and credential hashes. Treat a deployment as a production service containing private conversations, not as a static website.
 
 ## Reporting a vulnerability
 
@@ -22,7 +22,7 @@ A report may include a redacted version, deployment method, affected endpoint, r
 - Set `.env.production` permissions to `600` and never put it in Git, a container image, or chat.
 - Back up SQLite regularly and protect backups like conversation content.
 - Revoke an administrator device after a phone or computer is lost.
-- Back up before updating dependencies or iamllm, then verify health and login afterward.
+- Back up before updating dependencies or closeai, then verify health and login afterward.
 - Do not send raw context, attachments, or notification payloads to untrusted third parties.
 
 ## Credential storage
@@ -36,4 +36,4 @@ A report may include a redacted version, deployment method, affected endpoint, r
 
 Security support covers the current main branch and latest stable release. Older releases with publicly available fixes are not guaranteed to receive backports.
 
-iamllm is currently a single-instance design. Multiple processes sharing one SQLite database, unreliable network filesystems, and direct exposure of the administration port are unsupported deployment modes.
+CloseAI is currently a single-instance design. Multiple processes sharing one SQLite database, unreliable network filesystems, and direct exposure of the administration port are unsupported deployment modes.

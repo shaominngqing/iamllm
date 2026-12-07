@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/logo.svg" width="520" alt="iamllm — I am the language model">
+  <img src="brand/logo.svg" width="520" alt="CloseAI — I am the language model">
 </p>
 
 <p align="center">
@@ -25,14 +25,14 @@ https://github.com/user-attachments/assets/e94ea0dc-d942-45f5-82d4-bab3797163e7
   <sub>56 秒中文项目介绍 · 含解说，无背景音乐</sub>
 </p>
 
-# iamllm
+# CloseAI
 
-iamllm 是一个开源、自托管的“真人模型”服务。它把 OpenAI、Anthropic 和 Gemini 等协议转换成一条人工回答队列：调用方仍然像调用普通 LLM 一样发请求、接收 SSE 流；只是模型参数量为 **1 人**，推理速度取决于本人手速。
+CloseAI 是一个开源、自托管的“真人模型”服务。它把 OpenAI、Anthropic 和 Gemini 等协议转换成一条人工回答队列：调用方仍然像调用普通 LLM 一样发请求、接收 SSE 流；只是模型参数量为 **1 人**，推理速度取决于本人手速。
 
 它不是模型代理，也不会把问题偷偷转发给另一个 AI。没有命中自动回复时，真正生成答案的人就是你。
 
 <p align="center">
-  <img src="docs/images/how-it-works.svg" width="100%" alt="iamllm 工作流程：客户端发问，iamllm 排队，由自动规则或真人流式回答">
+  <img src="docs/images/how-it-works.svg" width="100%" alt="CloseAI 工作流程：客户端发问，CloseAI 排队，由自动规则或真人流式回答">
 </p>
 
 <p align="center"><sub>调用方看到的是普通模型 API；你看到的是一条清楚、可以接手的会话。</sub></p>
@@ -48,13 +48,19 @@ iamllm 是一个开源、自托管的“真人模型”服务。它把 OpenAI、
 - **网页和手机接力**：React 控制台与 Flutter iOS/Android 共用草稿、已读状态、回答租约和可恢复实时事件。
 - **一台服务器即可运行**：单个 Go 服务、内嵌网页和 SQLite；不依赖 Supabase、Redis、外部数据库或 Python 环境。
 
-> “无限 Token”在这里的准确含义是：iamllm 不按 token 计费。实际请求大小仍受客户端、HTTP、存储空间和人类注意力限制。
+> “无限 Token”在这里的准确含义是：CloseAI 不按 token 计费。实际请求大小仍受客户端、HTTP、存储空间和人类注意力限制。
 
 <p align="center">
-  <img src="docs/images/web-inbox.jpg" width="100%" alt="iamllm 真实会话工作台">
+  <img src="docs/images/web-inbox.jpg" width="100%" alt="CloseAI 真实会话工作台">
 </p>
 
 <p align="center"><sub>会话工作台：待回答、已回答和已过期分开管理，新问题通过实时事件自动进入队列。</sub></p>
+
+## 访客聊天与数据看板
+
+访客在 `/chat` 选择昵称即可发送文字、图片和文件，可以中途停止回复，刷新页面后也能继续查看。管理员在网页或手机收件箱接手，同一条回复可以附带文件。需要人工处理时，已配置 APNs 的 iPhone 会收到提醒，点通知可打开对应会话。
+
+网页侧栏的「数据看板」和手机「设置 → 数据看板」可按今天、近 7 天或近 30 天查看请求量、访客、回访和首次回复耗时中位数。访客按浏览器标识的哈希去重，缺少标识的历史消息只计入请求量。
 
 ## 协议兼容
 
@@ -71,7 +77,7 @@ iamllm 是一个开源、自托管的“真人模型”服务。它把 OpenAI、
 ## 五分钟启动
 
 <p align="center">
-  <img src="docs/images/deployment.svg" width="100%" alt="iamllm 单机 Docker 部署结构">
+  <img src="docs/images/deployment.svg" width="100%" alt="CloseAI 单机 Docker 部署结构">
 </p>
 
 ### 1. 准备配置
@@ -85,18 +91,18 @@ cp .env.production.example .env.production
 生成四个互不相同的秘密值，并写入 `.env.production`：
 
 ```bash
-echo "sk-$(openssl rand -hex 32)"  # IAMLLM_API_KEY
-openssl rand -hex 32               # IAMLLM_ADMIN_API_TOKEN
-openssl rand -base64 24            # IAMLLM_ADMIN_PASSWORD
-openssl rand -hex 32               # IAMLLM_SESSION_SECRET
+echo "sk-$(openssl rand -hex 32)"  # CLOSEAI_API_KEY
+openssl rand -hex 32               # CLOSEAI_ADMIN_API_TOKEN
+openssl rand -base64 24            # CLOSEAI_ADMIN_PASSWORD
+openssl rand -hex 32               # CLOSEAI_SESSION_SECRET
 ```
 
 同时修改：
 
 ```dotenv
-IAMLLM_MODEL_NAME=iam-human
-IAMLLM_PUBLIC_BASE_URL=https://llm.example.com
-IAMLLM_TIMEZONE=Asia/Shanghai
+CLOSEAI_MODEL_NAME=closeai
+CLOSEAI_PUBLIC_BASE_URL=https://llm.example.com
+CLOSEAI_TIMEZONE=Asia/Shanghai
 ```
 
 ### 2. 启动
@@ -109,7 +115,7 @@ curl http://127.0.0.1:8000/health
 默认只把 `8000` 端口监听在服务器的 `127.0.0.1`，适合由同机 Caddy/Nginx 反向代理。访问局域网测试时可以显式运行：
 
 ```bash
-IAMLLM_BIND_IP=0.0.0.0 docker compose up -d --build
+CLOSEAI_BIND_IP=0.0.0.0 docker compose up -d --build
 ```
 
 生产环境请使用 HTTPS。项目提供了可直接修改的 [Caddy 示例](deploy/Caddyfile.example)。更完整的防火墙、反向代理、备份和升级步骤见 [自托管入门](docs/zh-CN/getting-started.md)。
@@ -120,16 +126,16 @@ IAMLLM_BIND_IP=0.0.0.0 docker compose up -d --build
 
 1. 在“服务与设备”确认公开地址、模型标识和客户端可见资料；
 2. 在“API 密钥”创建一把用于分享的托管钥匙；
-3. 用内置 `/playground` 发出测试问题；
+3. 让访客打开 `/chat`，用自己的昵称发送文字、图片或文件；
 4. 回到“会话工作台”，像聊天一样回答它。
 
-环境变量中的 `IAMLLM_API_KEY` 是没有额度限制的总钥匙，只应留给服务所有者。分享给别人时，应使用后台创建的可限额、可撤销钥匙。
+环境变量中的 `CLOSEAI_API_KEY` 是没有额度限制的总钥匙，只应留给服务所有者。分享给别人时，应使用后台创建的可限额、可撤销钥匙。
 
 <p align="center">
-  <img src="docs/images/web-playground.jpg" width="100%" alt="iamllm 真实 Playground">
+  <img src="docs/images/web-playground.jpg" width="100%" alt="CloseAI 访客聊天">
 </p>
 
-<p align="center"><sub>Playground 不要求重复填写地址、Key 和模型，直接使用当前服务配置完成端到端测试。</sub></p>
+<p align="center"><sub>访客打开 /chat 即可直接提问。消息进入工作台，刷新网页后仍能接收回复。</sub></p>
 
 ### 4. 发出第一个请求
 
@@ -138,7 +144,7 @@ curl -N https://llm.example.com/v1/chat/completions \
   -H 'Authorization: Bearer sk-your-managed-key' \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "iam-human",
+    "model": "closeai",
     "stream": true,
     "messages": [{"role": "user", "content": "你现在方便回答吗？"}]
   }'
@@ -154,14 +160,14 @@ curl -N https://llm.example.com/v1/chat/completions \
 
 | 客户端 | Base URL | API Key | Model |
 | --- | --- | --- | --- |
-| OpenAI SDK / OpenCode | `https://llm.example.com/v1` | 后台生成的 `sk-...` | `iam-human` |
-| Claude Code | `https://llm.example.com` | 后台生成的 `sk-...` | `iam-human` |
-| Gemini 客户端 | `https://llm.example.com` | 后台生成的 `sk-...` | `iam-human` |
+| OpenAI SDK / OpenCode | `https://llm.example.com/v1` | 后台生成的 `sk-...` | `closeai` |
+| Claude Code | `https://llm.example.com` | 后台生成的 `sk-...` | `closeai` |
+| Gemini 客户端 | `https://llm.example.com` | 后台生成的 `sk-...` | `closeai` |
 
 Claude Code 的地址**不要追加 `/v1`**，它会自己请求 `/v1/messages`。
 
 <p align="center">
-  <img src="docs/images/web-connect.jpg" width="100%" alt="iamllm 真实网页接入指南">
+  <img src="docs/images/web-connect.jpg" width="100%" alt="CloseAI 真实网页接入指南">
 </p>
 
 <p align="center"><sub>后台会根据当前实例地址生成各协议的 Base URL 和可复制调用示例。</sub></p>
@@ -169,7 +175,7 @@ Claude Code 的地址**不要追加 `/v1`**，它会自己请求 `/v1/messages`�
 ```bash
 export ANTHROPIC_BASE_URL=https://llm.example.com
 export ANTHROPIC_AUTH_TOKEN=sk-your-managed-key
-export ANTHROPIC_MODEL=iam-human
+export ANTHROPIC_MODEL=closeai
 claude
 ```
 
@@ -198,7 +204,7 @@ flutter run
 
 ## 数据与部署边界
 
-- 数据库位于 Docker 卷 `iamllm-data` 的 `/data/iamllm.db`，重启或重新构建容器不会丢失。
+- 数据库位于 Docker 卷 `closeai-data` 的 `/data/iamllm.db`，重启或重新构建容器不会丢失。
 - 不要运行 `docker compose down -v`，其中 `-v` 会明确删除数据库卷。
 - 当前版本面向一个人的单实例部署。不要让多个容器同时写同一个 SQLite 文件。
 - 以后若需要多人协作或水平扩容，可以新增 PostgreSQL 仓储和跨进程事件总线；当前版本没有为假想规模引入这些依赖。
@@ -226,14 +232,14 @@ make docker  # 构建容器镜像
 ```
 
 ```text
-cmd/iamllm                 Go 进程入口
+cmd/closeai                 Go 进程入口
 internal/domain            协议无关领域模型
 internal/application       队列、超时、自动回复、鉴权
 internal/protocol          OpenAI / Anthropic / Gemini 适配器
 internal/repository        数据仓储接口
 internal/repository/sqlite SQLite 实现与基线 schema
 internal/transport/httpapi HTTP、SSE、Admin API
-web/                       React + TypeScript 控制台和 Playground
+web/                       React + TypeScript 管理台和访客聊天页
 mobile/                    Flutter iOS / Android 管理端
 ```
 
@@ -243,7 +249,7 @@ mobile/                    Flutter iOS / Android 管理端
 
 | 文档 | 适合谁 |
 | --- | --- |
-| [自托管入门](docs/zh-CN/getting-started.md) | 第一次把 iamllm 部署到服务器的人 |
+| [自托管入门](docs/zh-CN/getting-started.md) | 第一次把 CloseAI 部署到服务器的人 |
 | [客户端接入教程](docs/zh-CN/client-integration.md) | 配置 OpenAI、Claude Code、OpenCode、Gemini 的使用者 |
 | [API 兼容性](docs/zh-CN/api-compatibility.md) | 正在开发 SDK 或排查协议行为的人 |
 | [运维手册](docs/zh-CN/operations.md) | 负责 HTTPS、备份、升级和故障处理的人 |

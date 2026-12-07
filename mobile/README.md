@@ -1,8 +1,8 @@
-# iamllm Mobile
+# CloseAI Mobile
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-The Flutter administration app runs on iOS and Android from one codebase. It communicates only through iamllm's `/admin/api/v1` REST and SSE contract and never connects directly to the server database.
+The Flutter administration app runs on iOS and Android from one codebase. It communicates only through closeai's `/admin/api/v1` REST and SSE contract and never connects directly to the server database.
 
 The app has four workspaces:
 
@@ -18,8 +18,10 @@ flutter test
 flutter run
 ```
 
-QR pairing is the default first connection. The web console generates a QR code containing the current instance URL and an eight-character one-time code. The app does not ship with any server address.
+QR pairing is the default first connection. The web console generates a QR code containing the current instance URL and an eight-digit one-time code. The app does not ship with any server address.
 
 Manual URL/code entry remains available when the camera cannot be used. Administrator credentials are a deployment-owner fallback only. Use HTTPS for every production distribution.
+
+If the first DNS lookup fails, the app keeps the scan and retries pairing. After sign-in, allow iOS notifications to receive pending-request alerts from an APNs-enabled server. Tap an alert to open the conversation.
 
 See [Flutter mobile administration](../docs/en/flutter-mobile.md) for features, pairing, and release preparation.

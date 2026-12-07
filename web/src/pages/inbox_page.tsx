@@ -4,9 +4,11 @@ import type { RequestItem } from "../types";
 import { Conversation } from "./conversation";
 import { compact, ConversationEmpty, Empty, Icon, PageHead, relative, sourceLabel, stateLabel, Toast } from "../ui";
 
+type Selection = { id: string; pendingAtOpen: Set<string> };
+
 export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
   const [items, setItems] = useState<RequestItem[]>([]),
-    [selected, setSelected] = useState(""),
+    [selection, setSelection] = useState<Selection | null>(null),
     [detail, setDetail] = useState<RequestItem | null>(null),
     [detailVersion, refreshDetail] = useState(0),
     [filter, setFilter] = useState("pending"),
@@ -15,21 +17,33 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
     [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
       typeof Notification === "undefined" ? "unsupported" : Notification.permission,
     );
+  const pendingIds = useRef(new Set<string>());
+  const selected = selection?.id;
+  function select(id: string) {
+    setSelection({ id, pendingAtOpen: pendingIds.current });
+  }
   const listRequest = useRef<AbortController | null>(null);
   async function load(quiet = false) {
     if (listRequest.current) return;
     const controller = new AbortController();
     listRequest.current = controller;
     try {
-      const data = await api.request<{ items: RequestItem[]; total: number }>(
-        `/admin/api/v1/requests?status=${filter}&limit=200`,
-        { signal: controller.signal },
-      );
-      setItems(data.items);
-      if (filter === "pending") onPending(data.total);
-      setSelected((current) =>
-        data.items.some((item) => item.id === current) ? current : data.items[0]?.id || "",
-      );
+      const items:RequestItem[]=[];
+      let cursor="";
+      do {
+        const data=await api.request<{items: RequestItem[];next_cursor:string}>(`/admin/api/v1/requests?status=${filter}&limit=200&cursor=${encodeURIComponent(cursor)}`,{signal:controller.signal});
+        items.push(...data.items);
+        cursor=data.next_cursor;
+      }while(cursor);
+      if (controller.signal.aborted) return;
+      setItems(items);
+      if (filter === "pending") {
+        pendingIds.current = new Set(items.map(item => item.id));
+        onPending(items.length);
+      }
+      if (items.length) {
+        setSelection(current => current ?? { id: items[0].id, pendingAtOpen: pendingIds.current });
+      }
     } catch (e) {
       if (!quiet && !controller.signal.aborted) setNotice(e instanceof Error ? e.message : "加载失败");
     } finally {
@@ -45,12 +59,12 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
       listRequest.current = null;
     };
   }, [filter]);
+  const listed = items.find((item) => item.id === selected);
   useEffect(() => {
     if (!selected) {
       setDetail(null);
       return;
     }
-    const listed = items.find((item) => item.id === selected);
     if (listed && !listed.read_at) {
       const readAt = Date.now();
       setItems((current) => current.map((item) => item.id === selected ? { ...item, read_at: readAt } : item));
@@ -62,15 +76,15 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
     const controller = new AbortController();
     api
       .request<RequestItem>(`/admin/api/v1/requests/${selected}`, { signal: controller.signal })
-      .then(setDetail)
+      .then(item => { if (!controller.signal.aborted) setDetail(item); })
       .catch((e) => { if (!controller.signal.aborted) setNotice(e.message); });
     return () => controller.abort();
-  }, [selected, detailVersion]);
+  }, [selected, detailVersion, listed?.status]);
   useEffect(() => {
     let closed = false;
     const controller = new AbortController();
     (async () => {
-      let lastEventID = sessionStorage.getItem("iamllm.last-event-id") || "";
+      let lastEventID = sessionStorage.getItem("closeai.last-event-id") || "";
       while (!closed) {
         try {
           const headers: Record<string, string> = {
@@ -108,7 +122,7 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
                 .trim();
               if (id) {
                 lastEventID = id;
-                sessionStorage.setItem("iamllm.last-event-id", id);
+                sessionStorage.setItem("closeai.last-event-id", id);
               }
               const eventType = lines.find((line) => line.startsWith("event:"))?.slice(6).trim();
               const data = lines.find((line) => line.startsWith("data:"))?.slice(5).trim();
@@ -118,12 +132,12 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
                   if (!parsed.payload?.automated && document.hidden) {
                     const alert = new Notification("有一条新消息", {
                       body: parsed.payload?.preview || "有人正在等你的回答",
-                      tag: parsed.resource_id || "iamllm-request",
+                      tag: parsed.resource_id || "closeai-request",
                     });
                     alert.onclick = () => {
                       window.focus();
                       setFilter("pending");
-                      if (parsed.resource_id) setSelected(parsed.resource_id);
+                      if (parsed.resource_id) setSelection({ id: parsed.resource_id, pendingAtOpen: pendingIds.current });
                       alert.close();
                     };
                   }
@@ -146,10 +160,16 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
       controller.abort();
     };
   }, [filter]);
+  useEffect(() => {
+    if (filter !== "pending" || !selection?.id || detail?.id !== selection.id || detail.status === "pending") return;
+    if (items.some(item => item.id === selection.id)) return;
+    const next = items.find(item => item.status === "pending" && !selection.pendingAtOpen.has(item.id));
+    if (next) setSelection({ ...selection, id: next.id });
+  }, [filter, selection, detail, items]);
   const unread = items.filter((item) => !item.read_at).length;
   useEffect(() => {
-    document.title = unread > 0 ? `(${unread}) iamllm` : "iamllm";
-    return () => { document.title = "iamllm"; };
+    document.title = unread > 0 ? `(${unread}) CloseAI` : "CloseAI";
+    return () => { document.title = "CloseAI"; };
   }, [unread]);
   async function enableNotifications() {
     if (typeof Notification === "undefined") {
@@ -196,12 +216,14 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
                 <button
                   className={filter === x ? "on" : ""}
                   onClick={() => {
+                    if (x === filter) return;
                     setFilter(x);
-                    setSelected("");
+                    setItems([]);
+                    setSelection(null);
                   }}
                   key={x}
                 >
-                  {x === "pending" ? "待回答" : x === "answered" ? "已回答" : "已过期"}
+                  {x === "pending" ? "待回答" : x === "answered" ? "已结束" : "已过期"}
                   {filter === x && items.length > 0 && <em>{items.length}</em>}
                 </button>
               ))}
@@ -215,7 +237,7 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
             {visibleItems.map((item) => (
               <button
                 className={`${selected === item.id ? "selected" : ""} ${!item.read_at ? "unread" : ""}`}
-                onClick={() => setSelected(item.id)}
+                onClick={() => select(item.id)}
                 key={item.id}
               >
                 <span className="queueMeta">
@@ -240,17 +262,18 @@ export function InboxPage({ onPending }: { onPending: (n: number) => void }) {
           )}
         </div>
         <div className="conversation">
-          {detail && detail.id === selected ? (
+          {selected && detail && (detail.id === selected || detail.status !== "pending") ? (
             <Conversation
               item={detail}
               key={detail.id}
               refresh={() => refreshDetail((version) => version + 1)}
-              onDone={() => {
-                setSelected("");
-                load();
+              onDone={(answered) => {
+                setDetail(current => current?.id === answered.id ? { ...current, ...answered } : current);
+                refreshDetail(version => version + 1);
+                void load(true);
               }}
               notify={setNotice}
-              onBack={() => setSelected("")}
+              onBack={() => select("")}
             />
           ) : (
             <ConversationEmpty filter={filter} />

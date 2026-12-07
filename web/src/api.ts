@@ -6,9 +6,15 @@ export type TokenPair = {
   expires_in: number;
   device: { id: string; name: string; platform: string };
 };
-const ACCESS = "iamllm.access",
-  REFRESH = "iamllm.refresh";
+const ACCESS = "closeai.access",
+  REFRESH = "closeai.refresh";
 
+for (const key of [ACCESS, REFRESH]) {
+  const legacy = key.replace("closeai.", "iamllm.");
+  const value = localStorage.getItem(legacy);
+  if (value && !localStorage.getItem(key)) localStorage.setItem(key, value);
+  if (value) localStorage.removeItem(legacy);
+}
 function browserName() {
   const agent = navigator.userAgent;
   if (agent.includes("Edg/")) return "Edge";
@@ -79,6 +85,13 @@ export class API {
       false,
     );
     this.save(pair);
+  }
+  async attachment(path: string): Promise<Blob> {
+    const fetchFile = () => fetch(path,{headers:{Authorization:`Bearer ${this.access}`},redirect:"error"});
+    let result=await fetchFile();
+    if (result.status===401 && this.refreshToken) {await this.refresh(); result=await fetchFile()}
+    if (!result.ok) throw new Error("附件下载失败");
+    return result.blob();
   }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     try {

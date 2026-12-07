@@ -15,6 +15,10 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxState extends State<InboxScreen> {
   final search = TextEditingController();
+  final openRequestId = ValueNotifier('');
+  Set<String>? pendingAtOpen;
+  Future<List<HumanRequest>>? listRequest;
+  String? loadingFilter;
   List<HumanRequest> items = [];
   String filter = 'pending', error = '';
   bool loading = true;
@@ -46,6 +50,7 @@ class _InboxState extends State<InboxScreen> {
 
   @override
   void dispose() {
+    openRequestId.dispose();
     events?.cancel();
     incomingTimer?.cancel();
     search.removeListener(_refreshSearch);
@@ -54,19 +59,37 @@ class _InboxState extends State<InboxScreen> {
   }
 
   Future<void> load({bool quiet = false}) async {
+    final selectedFilter = filter;
+    if (loadingFilter == selectedFilter) return;
     if (!quiet && mounted) setState(() => loading = true);
+    loadingFilter = selectedFilter;
+    final request = listRequest = widget.api.requests(status: selectedFilter);
     try {
-      final value = await widget.api.requests(status: filter);
-      if (!mounted) return;
+      final value = await request;
+      if (!mounted || listRequest != request || selectedFilter != filter)
+        return;
+      final known = pendingAtOpen;
+      if (selectedFilter == 'pending' &&
+          known != null &&
+          !value.any((item) => item.id == openRequestId.value)) {
+        final next = value
+            .where((item) => !known.contains(item.id))
+            .firstOrNull;
+        if (next != null) openRequestId.value = next.id;
+      }
       setState(() {
         items = value;
         error = '';
       });
     } catch (e) {
-      if (!mounted || quiet) return;
+      if (!mounted || quiet || listRequest != request) return;
       setState(() => error = '$e');
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (listRequest == request) {
+        loadingFilter = null;
+        listRequest = null;
+        if (mounted) setState(() => loading = false);
+      }
     }
   }
 
@@ -84,18 +107,26 @@ class _InboxState extends State<InboxScreen> {
   }
 
   Future<void> open(HumanRequest request) async {
-    unawaited(
-      widget.api.markRead(request.id).then<void>((_) {}).catchError((_) {}),
-    );
-    final handled = await Navigator.of(context).push<bool>(
+    final follow = filter == 'pending' && request.status == 'pending';
+    pendingAtOpen = follow
+        ? {request.id, ...items.map((item) => item.id)}
+        : null;
+    openRequestId.value = request.id;
+    await Navigator.of(context).push<void>(
       CupertinoPageRoute(
-        builder: (_) => ConversationScreen(api: widget.api, id: request.id),
+        builder: (_) => ValueListenableBuilder<String>(
+          valueListenable: openRequestId,
+          builder: (_, id, _) => ConversationScreen(
+            key: ValueKey(id),
+            api: widget.api,
+            id: id,
+            onWaiting: follow ? () => load(quiet: true) : null,
+          ),
+        ),
       ),
     );
     if (!mounted) return;
-    if (handled == true && filter == 'pending') {
-      setState(() => items.removeWhere((item) => item.id == request.id));
-    }
+    pendingAtOpen = null;
     await load(quiet: true);
   }
 
@@ -200,7 +231,7 @@ class _InboxState extends State<InboxScreen> {
             padding: const EdgeInsets.all(2),
             children: {
               'pending': _segment('待回答', 'pending'),
-              'answered': _segment('已回答', 'answered'),
+              'answered': _segment('已结束', 'answered'),
               'expired': _segment('已过期', 'expired'),
             },
             onValueChanged: (value) {
@@ -348,7 +379,7 @@ class _InboxState extends State<InboxScreen> {
   );
 
   String _sectionTitle(int count) => switch (filter) {
-    'answered' => '已回答 · $count',
+    'answered' => '已结束 · $count',
     'expired' => '已过期 · $count',
     _ => '等待你的回复 · $count',
   };
@@ -368,7 +399,9 @@ class _ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summary = item.status == 'pending' && item.draft.isNotEmpty
+    final summary = item.guestStopped
+        ? '访客已停止回复'
+        : item.status == 'pending' && item.draft.isNotEmpty
         ? '草稿：${item.draft.replaceAll('\n', ' ')}'
         : item.status == 'answered' && item.visibleAnswer.isNotEmpty
         ? item.visibleAnswer.replaceAll('\n', ' ')

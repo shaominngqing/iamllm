@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"iamllm/internal/domain"
+	"closeai/internal/domain"
 )
 
 func (server *Server) adminProfile(w http.ResponseWriter, r *http.Request) {

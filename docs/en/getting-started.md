@@ -2,11 +2,11 @@
 
 [English](getting-started.md) · [简体中文](../zh-CN/getting-started.md)
 
-This guide turns a clean Linux server into a public iamllm instance over HTTPS. The default deployment uses only Docker, Caddy, and SQLite—no Supabase, Redis, PostgreSQL, or Python.
+This guide turns a clean Linux server into a public CloseAI instance over HTTPS. The default deployment uses only Docker, Caddy, and SQLite—no Supabase, Redis, PostgreSQL, or Python.
 
-![Single-server iamllm deployment](../images/deployment.en.svg)
+![Single-server CloseAI deployment](../images/deployment.en.svg)
 
-All components can run on one machine. Caddy terminates HTTPS and flushes SSE immediately; iamllm owns protocols, queues, and administration; SQLite persists in a Docker volume.
+All components can run on one machine. Caddy terminates HTTPS and flushes SSE immediately; CloseAI owns protocols, queues, and administration; SQLite persists in a Docker volume.
 
 ## 1. Requirements
 
@@ -23,7 +23,7 @@ Without a domain, test over HTTP on a trusted LAN. Never send administrator cred
 Download a release or clone your fork, then:
 
 ```bash
-cd iamllm
+cd closeai
 cp .env.production.example .env.production
 chmod 600 .env.production
 ```
@@ -44,26 +44,26 @@ openssl rand -hex 32
 Assign them to:
 
 ```dotenv
-IAMLLM_API_KEY=sk-...
-IAMLLM_ADMIN_API_TOKEN=...
-IAMLLM_ADMIN_PASSWORD=...
-IAMLLM_SESSION_SECRET=...
+CLOSEAI_API_KEY=sk-...
+CLOSEAI_ADMIN_API_TOKEN=...
+CLOSEAI_ADMIN_PASSWORD=...
+CLOSEAI_SESSION_SECRET=...
 ```
 
 | Setting | Purpose | Share? |
 | --- | --- | --- |
-| `IAMLLM_API_KEY` | Unlimited environment owner key | No |
-| `IAMLLM_ADMIN_API_TOKEN` | Emergency/automation Admin API access | No |
-| `IAMLLM_ADMIN_PASSWORD` | Initial web administrator login | No |
-| `IAMLLM_SESSION_SECRET` | Signs administrator sessions | No |
+| `CLOSEAI_API_KEY` | Unlimited environment owner key | No |
+| `CLOSEAI_ADMIN_API_TOKEN` | Emergency/automation Admin API access | No |
+| `CLOSEAI_ADMIN_PASSWORD` | Initial web administrator login | No |
+| `CLOSEAI_SESSION_SECRET` | Signs administrator sessions | No |
 
 Set public identity separately:
 
 ```dotenv
-IAMLLM_ADMIN_USERNAME=admin
-IAMLLM_MODEL_NAME=iam-human
-IAMLLM_PUBLIC_BASE_URL=https://llm.example.com
-IAMLLM_TIMEZONE=Asia/Shanghai
+CLOSEAI_ADMIN_USERNAME=admin
+CLOSEAI_MODEL_NAME=closeai
+CLOSEAI_PUBLIC_BASE_URL=https://llm.example.com
+CLOSEAI_TIMEZONE=Asia/Shanghai
 ```
 
 Use a short lowercase model identifier with letters, digits, and hyphens. The public URL must not end in `/v1`.
@@ -79,7 +79,7 @@ curl http://127.0.0.1:8000/health
 Inspect startup logs with:
 
 ```bash
-docker compose logs -f --tail=100 iamllm
+docker compose logs -f --tail=100 closeai
 ```
 
 ### Loopback and LAN binding
@@ -89,10 +89,10 @@ Compose binds the host port to `127.0.0.1:8000` by default. Caddy on the same se
 For temporary LAN testing:
 
 ```bash
-IAMLLM_BIND_IP=0.0.0.0 docker compose up -d
+CLOSEAI_BIND_IP=0.0.0.0 docker compose up -d
 ```
 
-Compose interpolation reads the current shell or the project-root `.env`, not the service's `env_file: .env.production`. Changing only `IAMLLM_BIND_IP` inside `.env.production` does not change host-port binding.
+Compose interpolation reads the current shell or the project-root `.env`, not the service's `env_file: .env.production`. Changing only `CLOSEAI_BIND_IP` inside `.env.production` does not change host-port binding.
 
 ## 5. Add HTTPS
 
@@ -130,59 +130,55 @@ location / {
 
 ## 6. Complete initial setup
 
-Open `https://llm.example.com/admin` and sign in with `IAMLLM_ADMIN_USERNAME` and `IAMLLM_ADMIN_PASSWORD`.
+Open `https://llm.example.com/admin` and sign in with `CLOSEAI_ADMIN_USERNAME` and `CLOSEAI_ADMIN_PASSWORD`.
 
 Recommended order:
 
 1. **Service & devices:** confirm public URL, model identifier, and caller-visible profile.
 2. **Automation:** configure off-hours messages, common answers, and quick replies.
 3. **API keys:** create and save the first managed `sk-` key.
-4. **Playground:** send a test question.
+4. **Visitor chat:** send a message from /chat.
 5. **Conversation desk:** send one chunk, then an empty message to finish.
 
 A managed key is displayed once. If lost, revoke it and create another instead of searching the database for plaintext.
 
-![Real iamllm conversation desk](../images/web-inbox.jpg)
+![Real CloseAI conversation desk](../images/web-inbox.jpg)
 
 An empty queue after first startup is expected. The web page does not need to remain open for the model API to work; realtime events add new requests whenever it is open.
 
 ## 7. Verify model access
 
 ```bash
-export IAMLLM_URL=https://llm.example.com
-export IAMLLM_KEY=sk-your-managed-key
+export CLOSEAI_URL=https://llm.example.com
+export CLOSEAI_KEY=sk-your-managed-key
 
-curl "$IAMLLM_URL/v1/models" \
-  -H "Authorization: Bearer $IAMLLM_KEY"
+curl "$CLOSEAI_URL/v1/models" \
+  -H "Authorization: Bearer $CLOSEAI_KEY"
 ```
 
 Send a non-streaming request:
 
 ```bash
-curl "$IAMLLM_URL/v1/chat/completions" \
-  -H "Authorization: Bearer $IAMLLM_KEY" \
+curl "$CLOSEAI_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $CLOSEAI_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "iam-human",
+    "model": "closeai",
     "messages": [{"role": "user", "content": "Reply with: deployment works"}]
   }'
 ```
 
 The command waits for a human answer. Add `-N` and `"stream": true` to observe every chunk.
 
-![Real iamllm Playground](../images/web-playground.jpg)
+![CloseAI visitor chat](../images/web-playground.jpg)
 
-Alternatively, open `/playground` to test the complete question → queue → human reply → stream path with the current administrator session.
+Visitors can open `/chat` without an account, choose a nickname, and send text, images, or files. The web and mobile inboxes show the sender and receive the same request.
 
 ## 8. Connect a phone
 
-Choose **Connect a device** under **Service & devices**. The generated QR code contains:
+Choose **Service & devices → Connect a device** in the web console and scan the QR code in the app. It carries the instance URL and an eight-digit, single-use code valid for ten minutes. Each paired device has independently revocable credentials.
 
-- the instance HTTPS URL;
-- an eight-character one-time pairing code;
-- a ten-minute expiry.
-
-The Flutter app imports the address and pairs automatically. Each device receives an independently revocable refresh token; removing a device does not revoke model API keys.
+If iOS asks to allow network access, allow it. When the first DNS lookup fails, the app keeps the scanned code and retries automatically. After the wait, tap the retry action to reuse the same code. Generate a fresh code in the console if the app reports that the code expired.
 
 See [Flutter mobile administration](flutter-mobile.md) for local runs and release preparation.
 

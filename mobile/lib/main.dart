@@ -15,16 +15,16 @@ void main() {
   debugPaintPointersEnabled = false;
   debugRepaintRainbowEnabled = false;
   debugRepaintTextRainbowEnabled = false;
-  runApp(const IamllmApp());
+  runApp(const CloseAIApp());
 }
 
-class IamllmApp extends StatefulWidget {
-  const IamllmApp({super.key});
+class CloseAIApp extends StatefulWidget {
+  const CloseAIApp({super.key});
   @override
-  State<IamllmApp> createState() => _IamllmAppState();
+  State<CloseAIApp> createState() => _CloseAIAppState();
 }
 
-class _IamllmAppState extends State<IamllmApp> {
+class _CloseAIAppState extends State<CloseAIApp> {
   final session = SessionStore();
   APIClient? api;
   bool loading = true;
@@ -41,8 +41,8 @@ class _IamllmAppState extends State<IamllmApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'iamllm',
-    theme: iamllmTheme(),
+    title: 'CloseAI',
+    theme: closeaiTheme(),
     builder: (context, child) => DefaultTextStyle.merge(
       style: const TextStyle(
         decoration: TextDecoration.none,

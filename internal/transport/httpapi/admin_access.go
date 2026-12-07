@@ -1,13 +1,14 @@
 package httpapi
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"iamllm/internal/domain"
+	"closeai/internal/domain"
 )
 
 func (server *Server) adminAPIKeys(w http.ResponseWriter, r *http.Request) {
@@ -191,4 +192,33 @@ func deviceFromRequest(r *http.Request, name, platform, model, osVersion, appVer
 		AppVersion: strings.TrimSpace(appVersion), Locale: strings.TrimSpace(locale),
 		Timezone: strings.TrimSpace(timezone), IPAddress: host, UserAgent: strings.TrimSpace(r.UserAgent()),
 	}
+}
+
+func (server *Server) adminPushToken(w http.ResponseWriter, r *http.Request) {
+	deviceID, _ := r.Context().Value(contextKey("device-id")).(string)
+	if deviceID == "" {
+		writeAdminError(w, 403, "managed_device_required", "需要已登录的设备")
+		return
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if r.Method == http.MethodPut {
+		if !decodeJSON(w, r, &body) {
+			return
+		}
+		if body.Token == "" || len(body.Token) > 1024 {
+			writeAdminError(w, 400, "invalid_token", "无效的 APNs 设备令牌")
+			return
+		}
+		if _, err := hex.DecodeString(body.Token); err != nil {
+			writeAdminError(w, 400, "invalid_token", "无效的 APNs 设备令牌")
+			return
+		}
+	}
+	if err := server.control.SetPushToken(r.Context(), deviceID, strings.ToLower(body.Token)); err != nil {
+		server.writeRepositoryError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

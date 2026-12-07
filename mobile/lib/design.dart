@@ -39,7 +39,7 @@ abstract final class AppMetrics {
   static const minimumTapTarget = 44.0;
 }
 
-ThemeData iamllmTheme() {
+ThemeData closeaiTheme() {
   const scheme = ColorScheme.light(
     primary: AppColors.ink,
     onPrimary: Colors.white,
@@ -180,90 +180,12 @@ class BrandAvatar extends StatelessWidget {
   final double size;
   final bool inverted;
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size.square(size),
-    painter: _IamllmMarkPainter(inverted: inverted),
+  Widget build(BuildContext context) => Image.asset(
+    'assets/closeai.png',
+    width: size,
+    height: size,
+    semanticLabel: 'CloseAI',
   );
-}
-
-class _IamllmMarkPainter extends CustomPainter {
-  const _IamllmMarkPainter({required this.inverted});
-
-  final bool inverted;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 512;
-    canvas.save();
-    canvas.scale(scale);
-
-    final outerColor = inverted
-        ? const Color(0xfff7f8f3)
-        : const Color(0xff111a16);
-    final bubbleColor = inverted
-        ? const Color(0xff111a16)
-        : const Color(0xfff7f8f3);
-    final glyphColor = inverted
-        ? const Color(0xfff7f8f3)
-        : const Color(0xff111a16);
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(0, 0, 512, 512),
-        const Radius.circular(112),
-      ),
-      Paint()..color = outerColor,
-    );
-
-    final bubble = Path()
-      ..moveTo(112, 76)
-      ..lineTo(400, 76)
-      ..cubicTo(442, 76, 476, 110, 476, 152)
-      ..lineTo(476, 328)
-      ..cubicTo(476, 370, 442, 404, 400, 404)
-      ..lineTo(258, 404)
-      ..lineTo(152, 476)
-      ..lineTo(152, 404)
-      ..lineTo(112, 404)
-      ..cubicTo(70, 404, 36, 370, 36, 328)
-      ..lineTo(36, 152)
-      ..cubicTo(36, 110, 70, 76, 112, 76)
-      ..close();
-    canvas.drawPath(bubble, Paint()..color = bubbleColor);
-
-    canvas.drawCircle(const Offset(256, 174), 30, Paint()..color = glyphColor);
-    canvas.drawLine(
-      const Offset(256, 234),
-      const Offset(256, 304),
-      Paint()
-        ..color = glyphColor
-        ..strokeWidth = 38
-        ..strokeCap = StrokeCap.round,
-    );
-
-    final pulse = Path()
-      ..moveTo(120, 334)
-      ..lineTo(202, 334)
-      ..lineTo(229, 293)
-      ..lineTo(271, 368)
-      ..lineTo(302, 312)
-      ..lineTo(330, 334)
-      ..lineTo(392, 334);
-    canvas.drawPath(
-      pulse,
-      Paint()
-        ..color = const Color(0xffb9e83f)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 20
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _IamllmMarkPainter oldDelegate) =>
-      oldDelegate.inverted != inverted;
 }
 
 class PageIntro extends StatelessWidget {
@@ -413,7 +335,8 @@ String sourceName(String value) =>
       'openai_responses': 'OpenAI Responses',
       'anthropic_messages': 'Claude',
       'gemini_generate': 'Gemini',
-      'web_chat': 'Playground',
+      'web_chat': '网页调试',
+      'guest_chat': '访客聊天',
       'api': 'API',
     }[value] ??
     value;

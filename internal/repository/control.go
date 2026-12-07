@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"iamllm/internal/domain"
+	"closeai/internal/domain"
 )
 
 type KeyAuthorization struct {
@@ -36,6 +36,7 @@ type ControlRepository interface {
 	CreateDevice(context.Context, domain.AdminDevice, string) (domain.AdminDevice, error)
 	GetDeviceByRefreshHash(context.Context, string) (domain.AdminDevice, error)
 	RotateDeviceRefresh(context.Context, string, string) error
+	SetPushToken(context.Context, string, string) error
 	ListDevices(context.Context) ([]domain.AdminDevice, error)
 	UpdateDeviceMetadata(context.Context, string, domain.AdminDevice) error
 	TouchDevice(context.Context, string, string, string) error

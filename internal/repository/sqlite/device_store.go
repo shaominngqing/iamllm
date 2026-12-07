@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 func (store *Store) SavePairingCode(ctx context.Context, codeHash, label string, expiresAt int64) error {
@@ -249,4 +249,38 @@ func (store *Store) RenameConversation(ctx context.Context, id, title string) er
 	}
 	_, err := store.database.ExecContext(ctx, `UPDATE conversations SET title=?, updated_at=? WHERE id=?`, title, time.Now().UnixMilli(), id)
 	return err
+}
+
+func (store *Store) SetPushToken(ctx context.Context, deviceID, token string) error {
+	if token == "" {
+		_, err := store.database.ExecContext(ctx, "DELETE FROM device_push_tokens WHERE device_id=?", deviceID)
+		return err
+	}
+	result, err := store.database.ExecContext(ctx, `INSERT OR REPLACE INTO device_push_tokens(device_id, token)
+		SELECT id, ? FROM admin_devices WHERE id=? AND revoked_at IS NULL`, token, deviceID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return repository.ErrNotFound
+	}
+	return nil
+}
+
+func (store *Store) PushTokens(ctx context.Context) ([]string, error) {
+	rows, err := store.database.QueryContext(ctx, `SELECT t.token FROM device_push_tokens t
+		JOIN admin_devices d ON d.id=t.device_id WHERE d.revoked_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tokens []string
+	for rows.Next() {
+		var token string
+		if err := rows.Scan(&token); err != nil {
+			return nil, err
+		}
+		tokens = append(tokens, token)
+	}
+	return tokens, rows.Err()
 }

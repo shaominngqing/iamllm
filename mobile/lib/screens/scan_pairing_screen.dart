@@ -34,7 +34,7 @@ class _ScanPairingScreenState extends State<ScanPairingScreen> {
     if (raw == null) return;
     final payload = PairingPayload.parse(raw);
     if (payload == null) {
-      setState(() => notice = '这不是 iamllm 的配对二维码');
+      setState(() => notice = '这不是 CloseAI 的配对二维码');
       Future<void>.delayed(const Duration(seconds: 2), () {
         if (mounted) setState(() => notice = '');
       });

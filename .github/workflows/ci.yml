@@ -28,7 +28,7 @@ jobs:
       - run: go mod verify
       - run: go vet ./...
       - run: go test -race ./...
-      - run: CGO_ENABLED=0 go build -trimpath ./cmd/iamllm
+      - run: CGO_ENABLED=0 go build -trimpath ./cmd/closeai
 
   flutter:
     runs-on: ubuntu-latest

@@ -4,10 +4,10 @@ web:
 	cd web && npm ci && npm run build
 
 dev: web
-	go run ./cmd/iamllm
+	go run ./cmd/closeai
 
 build: web
-	CGO_ENABLED=0 go build -trimpath -o bin/iamllm ./cmd/iamllm
+	CGO_ENABLED=0 go build -trimpath -o bin/closeai ./cmd/closeai
 
 test: web
 	go test -race ./...

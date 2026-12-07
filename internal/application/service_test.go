@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository/sqlite"
+	"closeai/internal/domain"
+	"closeai/internal/repository/sqlite"
 )
 
 type interruptedAutoReply struct {

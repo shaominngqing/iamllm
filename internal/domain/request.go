@@ -20,6 +20,8 @@ const (
 	StatusExpired  RequestStatus = "expired"
 )
 
+const AnswerSourceGuestStop = "guest_stop"
+
 var allowedRoles = map[string]bool{
 	"developer": true, "system": true, "user": true, "assistant": true, "tool": true,
 }
@@ -42,6 +44,17 @@ type ToolCall struct {
 type ToolCallFunction struct {
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
+}
+
+type ReplyFile struct {
+	Name      string
+	MediaType string
+	Data      []byte
+}
+
+type ReplyUpload struct {
+	Text  string
+	Files []ReplyFile
 }
 
 type ResponseMessage struct {
@@ -87,15 +100,17 @@ func (message *ResponseMessage) Text() string {
 }
 
 type RequestInput struct {
-	Model          string
-	Messages       []Message
-	Stream         bool
-	Tools          []json.RawMessage
-	ConversationID string
-	Source         string
-	Mode           string
-	IDPrefix       string
-	APIKeyID       string
+	GuestRequestID   string
+	GuestVisitorHash string
+	Model            string
+	Messages         []Message
+	Stream           bool
+	Tools            []json.RawMessage
+	ConversationID   string
+	Source           string
+	Mode             string
+	IDPrefix         string
+	APIKeyID         string
 }
 
 func (input RequestInput) Validate() error {
@@ -131,6 +146,7 @@ func (input RequestInput) Validate() error {
 }
 
 type HumanRequest struct {
+	GuestVisitorHash string            `json:"-"`
 	ID               string            `json:"id"`
 	Model            string            `json:"model"`
 	Messages         []Message         `json:"messages,omitempty"`
@@ -201,7 +217,7 @@ func NewHumanRequest(input RequestInput, ttl time.Duration) (HumanRequest, error
 		source = "openai_chat"
 	}
 	return HumanRequest{
-		ID: requestID, Model: strings.TrimSpace(input.Model), Messages: input.Messages,
+		GuestVisitorHash: input.GuestVisitorHash, ID: requestID, Model: strings.TrimSpace(input.Model), Messages: input.Messages,
 		Tools: input.Tools, Preview: summary.Preview, ContextChars: summary.ContextChars,
 		MessageCount: len(input.Messages), SystemCount: summary.SystemCount,
 		ToolCount: summary.ToolCount, AttachmentCount: summary.AttachmentCount,

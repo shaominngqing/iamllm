@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 func (store *Store) insertEvent(
@@ -199,8 +199,8 @@ func (store *Store) SaveRequestDraft(
 
 func (store *Store) TouchClient(ctx context.Context, requestID string) error {
 	_, err := store.database.ExecContext(ctx, `
-		UPDATE human_requests SET client_last_seen_at = ? WHERE id = ? AND status = 'pending'
-	`, time.Now().UnixMilli(), requestID)
+		UPDATE human_requests SET client_last_seen_at = ? WHERE id = ? AND status = 'pending' AND coalesce(client_last_seen_at,0) < ?
+	`, time.Now().UnixMilli(), requestID, time.Now().Add(-5*time.Second).UnixMilli())
 	if err != nil {
 		return fmt.Errorf("touch client: %w", err)
 	}
@@ -239,7 +239,7 @@ func (store *Store) ExpireDue(ctx context.Context, nowSeconds int64) (int, error
 	result, err := store.database.ExecContext(ctx, `
 		UPDATE human_requests
 		SET status = 'expired', updated_at = ?, claim_owner = NULL, claim_expires_at = NULL
-		WHERE status = 'pending' AND expires_at <= ? AND stream_chunk_count = 0
+		WHERE status = 'pending' AND source != 'guest_chat' AND expires_at <= ? AND stream_chunk_count = 0
 	`, time.Now().UnixMilli(), nowSeconds)
 	if err != nil {
 		return 0, fmt.Errorf("expire due requests: %w", err)

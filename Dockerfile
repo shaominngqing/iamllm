@@ -15,22 +15,22 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY --from=web-builder /src/internal/webassets/dist ./internal/webassets/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/iamllm ./cmd/iamllm
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/closeai ./cmd/closeai
 
 FROM alpine:3.22
 
 RUN apk add --no-cache ca-certificates sqlite tzdata \
-    && addgroup -S iamllm \
-    && adduser -S -G iamllm -u 10001 iamllm \
+    && addgroup -S closeai \
+    && adduser -S -G closeai -u 10001 closeai \
     && mkdir -p /data \
-    && chown -R iamllm:iamllm /data
+    && chown -R closeai:closeai /data
 
-COPY --from=go-builder /out/iamllm /usr/local/bin/iamllm
+COPY --from=go-builder /out/closeai /usr/local/bin/closeai
 
-USER iamllm
+USER closeai
 WORKDIR /data
-ENV IAMLLM_BIND_IP=0.0.0.0 \
-    IAMLLM_DATABASE_PATH=/data/iamllm.db
+ENV CLOSEAI_BIND_IP=0.0.0.0 \
+    CLOSEAI_DATABASE_PATH=/data/iamllm.db
 
 EXPOSE 8000
 VOLUME ["/data"]
@@ -38,4 +38,4 @@ VOLUME ["/data"]
 HEALTHCHECK --interval=20s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8000/health >/dev/null || exit 1
 
-ENTRYPOINT ["iamllm"]
+ENTRYPOINT ["closeai"]

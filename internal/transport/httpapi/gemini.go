@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/protocol"
+	"closeai/internal/domain"
+	"closeai/internal/protocol"
 )
 
 func (server *Server) geminiGenerate(w http.ResponseWriter, r *http.Request) {

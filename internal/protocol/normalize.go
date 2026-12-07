@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"iamllm/internal/domain"
+	"closeai/internal/domain"
 )
 
 type ResponsesRequest struct {

@@ -36,16 +36,18 @@ flutter pub get
 flutter run
 ```
 
-应用不内置服务器地址。网页生成的二维码使用
-`iamllm://pair?server=<instance-url>&code=<one-time-code>`，手机扫码后校验协议、地址与 8 位配对码，再调用现有配对 API。
+## 首次配对
 
-开发环境可使用 HTTP；Android 清单和 iOS Info.plist 已允许本地调试连接。正式发布必须填写 HTTPS 地址，并按自己的应用标识完成签名。
+1. 在网页「服务与设备 → 连接新设备」生成二维码，在 App 点「扫描二维码连接」。二维码携带实例地址和 10 分钟内有效的 8 位一次性配对码。相机不可用时可手工输入这两项。
+2. 如果 iOS 询问是否允许联网，请允许。首次配对若遇到域名解析失败，App 每 2 秒重试，最多重试 10 次。等待结束后点「用刚才的二维码重试」即可沿用原码。服务端提示配对码无效或过期时，在网页生成新码。
+3. 登录后进入收件箱。回复完成或访客中止后会保留当前会话，正在编辑的草稿也会保留。统计数据在「设置 → 数据看板」中。
 
-## 上架前仍由部署者配置
+## iPhone 消息通知
 
-- Bundle ID / applicationId、应用名、图标和启动页；
-- Apple Developer 与 Android keystore 签名；
-- 若需要后台系统通知，配置自己的 APNs/FCM 网关，并让 `IAMLLM_NOTIFICATION_WEBHOOK_URL` 指向它；
-- 隐私政策、崩溃收集开关和商店素材。
+在 Xcode 为 Runner 选择自己的开发团队和 Bundle ID，在对应 App ID 启用 Push Notifications，使用支持推送的描述文件签名。个人真机可以安装开发签名的 Release 构建。使用开发描述文件的设备对应 APNs 沙盒，TestFlight 和 App Store 分发通常对应生产环境。以签名后 App 的 `aps-environment` 为准。[Apple 签名权限说明](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment)
 
-推送只负责唤醒和提示，不携带完整对话正文。应用被打开后仍通过 Admin API 拉取权威状态。
+在服务端配置 APNs 后，登录 App 并允许通知。新待答请求的通知显示通用提醒，点开会进入对应会话。可以在 iPhone「设置 → 通知 → CloseAI」检查授权。服务端变量、容器挂载和验证步骤见[运维手册](operations.md#ios-apns)。
+
+## 分发
+
+公网实例使用 HTTPS。自用安装和商店分发都需要配置自己的应用标识和签名。Android 发布时配置自己的 keystore，商店分发另需准备隐私政策和商店素材。

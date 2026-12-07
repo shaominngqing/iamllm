@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"iamllm/internal/domain"
+	"closeai/internal/domain"
 )
 
 var (
@@ -17,6 +17,7 @@ var (
 )
 
 type RequestRepository interface {
+	Analytics(context.Context, time.Time, int) (domain.Analytics, error)
 	CreateRequest(context.Context, domain.HumanRequest) error
 	GetRequest(context.Context, string) (domain.HumanRequest, error)
 	RequestProgress(context.Context, string) (domain.RequestStatus, int, error)
@@ -24,7 +25,9 @@ type RequestRepository interface {
 	ListChunks(context.Context, string, int) ([]domain.StreamChunk, error)
 	AppendChunk(context.Context, string, string, string, time.Duration) (domain.StreamChunk, bool, error)
 	AppendAutoChunk(context.Context, string, int, string, time.Duration) error
-	CompleteRequest(context.Context, string, string) (domain.HumanRequest, error)
+	GetReplyFile(context.Context, string, int) (domain.ReplyFile, error)
+	StopGuestReply(context.Context, string, int) (domain.HumanRequest, error)
+	CompleteRequest(context.Context, string, string, domain.ReplyUpload) (domain.HumanRequest, error)
 	AnswerRequest(context.Context, string, string, string) (domain.HumanRequest, error)
 	AnswerResponse(context.Context, string, *domain.ResponseMessage, string) (domain.HumanRequest, error)
 	ClaimRequest(context.Context, string, string, time.Duration) (domain.HumanRequest, error)

@@ -170,7 +170,7 @@ export function SettingsPage() {
                 size={172}
                 level="M"
                 marginSize={2}
-                title="iamllm 手机配对二维码"
+                title="CloseAI 手机配对二维码"
               />
             </div>
             <div className="pairCopy">

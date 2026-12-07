@@ -2,7 +2,7 @@
 
 [English](roadmap.md) · [简体中文](../zh-CN/roadmap.md)
 
-iamllm is not a hosted instance for one particular author. It lets anyone publish themselves from their own server as a standard model API. Each instance represents one human model, and its operator owns the data and credentials.
+CloseAI is not a hosted instance for one particular author. It lets anyone publish themselves from their own server as a standard model API. Each instance represents one human model, and its operator owns the data and credentials.
 
 ## Current baseline: self-hosted single instance
 
@@ -10,7 +10,7 @@ iamllm is not a hosted instance for one particular author. It lets anyone publis
 - OpenAI Chat Completions / Responses, Anthropic Messages, and Gemini GenerateContent;
 - text, images, files, tools, and human stream chunks;
 - shared Admin API, device sessions, drafts, read state, and answer leases for Web and Flutter;
-- revocable `sk-` keys, limits, automation, webhook notifications, and Playground;
+- revocable `sk-` keys, limits, automation, webhooks, iOS push for pending requests, visitor chat at `/chat`, and visitor analytics;
 - one-command Docker Compose deployment without an external database, queue, or interpreter.
 
 ## Next: easier first deployment
@@ -23,7 +23,7 @@ iamllm is not a hosted instance for one particular author. It lets anyone publis
 
 ## Mobile refinement
 
-1. iOS-first notifications, badges, and deep links without private conversation text by default.
+1. Unread badges for iOS and push delivery for Android.
 2. Offline drafts, idempotent resume after network recovery, and cross-device conflict handling.
 3. Better search, quick actions, attachment viewers, and device-security alerts.
 4. Deployer-owned app identifiers, signing, APNs/FCM, and store metadata; no official client hard-codes an instance.

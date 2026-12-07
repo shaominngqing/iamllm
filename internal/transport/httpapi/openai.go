@@ -6,8 +6,8 @@ import (
 	"errors"
 	"net/http"
 
-	"iamllm/internal/application"
-	"iamllm/internal/domain"
+	"closeai/internal/application"
+	"closeai/internal/domain"
 )
 
 // chatCompletionRequest belongs to the OpenAI adapter. It must be normalized

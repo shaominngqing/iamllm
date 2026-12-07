@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 	_ "modernc.org/sqlite"
 )
 
@@ -157,8 +157,8 @@ func (store *Store) CreateRequest(ctx context.Context, request domain.HumanReque
 			system_count, tool_count, attachment_count, status,
 			mode, created_at, expires_at, tools_json, source, updated_at,
 			stream_requested, stream_chunk_count, conversation_id, api_key_id,
-			auto_reply_rule_id, auto_reply_due_at, auto_reply_label, auto_reply_text
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+			auto_reply_rule_id, auto_reply_due_at, auto_reply_label, auto_reply_text, guest_visitor_hash
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		request.ID,
 		request.Model,
@@ -183,6 +183,7 @@ func (store *Store) CreateRequest(ctx context.Context, request domain.HumanReque
 		nullInt64(request.AutoReplyDueAt),
 		nullString(request.AutoReplyLabel),
 		nullString(request.AutoReplyText),
+		nullString(request.GuestVisitorHash),
 	)
 	if err != nil {
 		return fmt.Errorf("insert request: %w", err)
@@ -554,27 +555,46 @@ func (store *Store) appendChunk(ctx context.Context, requestID, chunkID, content
 	return chunk, true, nil
 }
 
+func (store *Store) GetReplyFile(ctx context.Context, id string, position int) (domain.ReplyFile, error) {
+	var file domain.ReplyFile
+	err := store.database.QueryRowContext(ctx, "SELECT mime_type,data FROM reply_files WHERE request_id=? AND position=?", id, position).Scan(&file.MediaType, &file.Data)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = repository.ErrNotFound
+	}
+	return file, err
+}
+
 func (store *Store) CompleteRequest(
 	ctx context.Context,
 	requestID string,
-	answerSource string,
+	answerSource string, upload domain.ReplyUpload,
 ) (domain.HumanRequest, error) {
+	return store.completeRequest(ctx, requestID, answerSource, upload, 0)
+}
+
+func (store *Store) StopGuestReply(ctx context.Context, id string, visibleChars int) (domain.HumanRequest, error) {
+	return store.completeRequest(ctx, id, domain.AnswerSourceGuestStop, domain.ReplyUpload{}, visibleChars)
+}
+
+func (store *Store) completeRequest(ctx context.Context, requestID, answerSource string, upload domain.ReplyUpload, visibleChars int) (domain.HumanRequest, error) {
+	stopped := answerSource == domain.AnswerSourceGuestStop
 	transaction, err := store.database.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.HumanRequest{}, fmt.Errorf("begin completion: %w", err)
 	}
 	defer transaction.Rollback()
-	var status domain.RequestStatus
-	if err := transaction.QueryRowContext(
-		ctx,
-		"SELECT status FROM human_requests WHERE id = ?",
-		requestID,
-	).Scan(&status); errors.Is(err, sql.ErrNoRows) {
-		return domain.HumanRequest{}, repository.ErrNotFound
-	} else if err != nil {
-		return domain.HumanRequest{}, fmt.Errorf("read request status: %w", err)
+	// Claim the terminal transition before reading chunks. The final answer and
+	// this status become visible together when the transaction commits.
+	result, err := transaction.ExecContext(ctx, `UPDATE human_requests SET status = 'answered' WHERE id = ? AND status = 'pending'`, requestID)
+	if err != nil {
+		return domain.HumanRequest{}, err
 	}
-	if status != domain.StatusPending {
+	if changed, _ := result.RowsAffected(); changed == 0 {
+		transaction.Rollback()
+		item, err := store.GetRequest(ctx, requestID)
+		if err != nil || stopped {
+			return item, err
+		}
 		return domain.HumanRequest{}, repository.ErrNotPending
 	}
 	rows, err := transaction.QueryContext(ctx, `
@@ -585,12 +605,27 @@ func (store *Store) CompleteRequest(
 		return domain.HumanRequest{}, fmt.Errorf("read completion chunks: %w", err)
 	}
 	var answer strings.Builder
+	keptChunks := 0
+	var partialChunk string
 	for rows.Next() {
+		if stopped && visibleChars == 0 {
+			break
+		}
 		var content string
 		if err := rows.Scan(&content); err != nil {
 			rows.Close()
 			return domain.HumanRequest{}, fmt.Errorf("scan completion chunk: %w", err)
 		}
+		if stopped {
+			runes := []rune(content)
+			if len(runes) > visibleChars {
+				runes = runes[:visibleChars]
+				partialChunk = string(runes)
+				content = partialChunk
+			}
+			visibleChars -= len(runes)
+		}
+		keptChunks++
 		answer.WriteString(content)
 	}
 	if err := rows.Close(); err != nil {
@@ -599,24 +634,52 @@ func (store *Store) CompleteRequest(
 	if err := rows.Err(); err != nil {
 		return domain.HumanRequest{}, fmt.Errorf("iterate completion chunks: %w", err)
 	}
-	if answer.Len() == 0 {
+	answer.WriteString(upload.Text)
+	files := upload.Files
+	if stopped {
+		if _, err := transaction.ExecContext(ctx, "DELETE FROM human_stream_chunks WHERE request_id = ? AND position > ?", requestID, keptChunks); err != nil {
+			return domain.HumanRequest{}, err
+		}
+		if partialChunk != "" {
+			if _, err := transaction.ExecContext(ctx, "UPDATE human_stream_chunks SET content = ? WHERE request_id = ? AND position = ?", partialChunk, requestID, keptChunks); err != nil {
+				return domain.HumanRequest{}, err
+			}
+		}
+	} else if answer.Len() == 0 && len(files) == 0 {
 		return domain.HumanRequest{}, repository.ErrNoStreamChunks
 	}
 	now := time.Now()
-	responseJSON, _ := json.Marshal(domain.TextResponse(answer.String()))
-	result, err := transaction.ExecContext(ctx, `
+	response := domain.TextResponse(answer.String())
+	if len(files) > 0 {
+		parts := []map[string]any{}
+		if answer.Len() > 0 {
+			parts = append(parts, map[string]any{"type": "text", "text": answer.String()})
+		}
+		for i, file := range files {
+			_, err := transaction.ExecContext(ctx, "INSERT INTO reply_files(request_id,position,mime_type,data) VALUES(?,?,?,?)", requestID, i, file.MediaType, file.Data)
+			if err != nil {
+				return domain.HumanRequest{}, err
+			}
+			path := fmt.Sprintf("/admin/api/v1/requests/%s/reply-files/%d", requestID, i)
+			if strings.HasPrefix(file.MediaType, "image/") && file.MediaType != "image/svg+xml" {
+				parts = append(parts, map[string]any{"type": "image_url", "filename": file.Name, "image_url": map[string]string{"url": path}})
+			} else {
+				parts = append(parts, map[string]any{"type": "file", "file": map[string]string{"filename": file.Name, "mime_type": file.MediaType, "url": path}})
+			}
+		}
+		response.Content, _ = json.Marshal(parts)
+	}
+	responseJSON, _ := json.Marshal(response)
+	_, err = transaction.ExecContext(ctx, `
 		UPDATE human_requests
-		SET status = 'answered', answer = ?, response_json = ?, answered_at = ?,
+		SET answer = ?, response_json = ?, answered_at = ?, stream_chunk_count = ?,
 			updated_at = ?, answer_source = ?, auto_reply_due_at = NULL, claim_owner = NULL, claim_expires_at = NULL,
 			draft_text = NULL, draft_updated_at = NULL, draft_device_id = NULL,
 			read_at = COALESCE(read_at, ?)
-		WHERE id = ? AND status = 'pending'
-	`, answer.String(), string(responseJSON), now.Unix(), now.UnixMilli(), answerSource, now.UnixMilli(), requestID)
+		WHERE id = ?
+	`, answer.String(), string(responseJSON), now.Unix(), keptChunks, now.UnixMilli(), answerSource, now.UnixMilli(), requestID)
 	if err != nil {
 		return domain.HumanRequest{}, fmt.Errorf("complete request: %w", err)
-	}
-	if affected, _ := result.RowsAffected(); affected != 1 {
-		return domain.HumanRequest{}, repository.ErrNotPending
 	}
 	if err := store.bumpQueueVersion(ctx, transaction); err != nil {
 		return domain.HumanRequest{}, err
@@ -626,7 +689,7 @@ func (store *Store) CompleteRequest(
 	}); err != nil {
 		return domain.HumanRequest{}, err
 	}
-	if err := store.appendConversationAnswer(ctx, transaction, requestID, domain.TextResponse(answer.String()), now.UnixMilli()); err != nil {
+	if err := store.appendConversationAnswer(ctx, transaction, requestID, response, now.UnixMilli()); err != nil {
 		return domain.HumanRequest{}, err
 	}
 	if err := transaction.Commit(); err != nil {
@@ -673,26 +736,15 @@ func (store *Store) AnswerResponse(
 		return domain.HumanRequest{}, fmt.Errorf("answer request: %w", err)
 	}
 	if affected, _ := result.RowsAffected(); affected != 1 {
-		var existing int
-		if getErr := transaction.QueryRowContext(
-			ctx,
-			"SELECT COUNT(*) FROM human_requests WHERE id = ?",
-			requestID,
-		).Scan(&existing); getErr != nil {
-			return domain.HumanRequest{}, fmt.Errorf("inspect unanswered request: %w", getErr)
-		}
-		if existing == 0 {
+		var status domain.RequestStatus
+		err := transaction.QueryRowContext(ctx, "SELECT status FROM human_requests WHERE id = ?", requestID).Scan(&status)
+		if errors.Is(err, sql.ErrNoRows) {
 			return domain.HumanRequest{}, repository.ErrNotFound
 		}
-		var chunkCount int
-		if getErr := transaction.QueryRowContext(
-			ctx,
-			"SELECT stream_chunk_count FROM human_requests WHERE id = ?",
-			requestID,
-		).Scan(&chunkCount); getErr != nil {
-			return domain.HumanRequest{}, fmt.Errorf("inspect request chunks: %w", getErr)
+		if err != nil {
+			return domain.HumanRequest{}, fmt.Errorf("inspect unanswered request: %w", err)
 		}
-		if chunkCount > 0 {
+		if status == domain.StatusPending {
 			return domain.HumanRequest{}, repository.ErrHasStreamChunks
 		}
 		return domain.HumanRequest{}, repository.ErrNotPending

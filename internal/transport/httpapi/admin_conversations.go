@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"iamllm/internal/domain"
-	"iamllm/internal/repository"
+	"closeai/internal/domain"
+	"closeai/internal/repository"
 )
 
 func (server *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
@@ -25,6 +25,25 @@ func (server *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	keys, _ := server.control.ListAPIKeys(r.Context())
 	devices, _ := server.control.Devices(r.Context())
 	writeJSON(w, 200, map[string]any{"pending": pending, "managed_keys": len(keys), "devices": len(devices), "model": server.config.ModelName, "runtime": "go", "database": "sqlite", "environment": server.config.Environment, "public_base_url": publicBase(server.config.PublicBaseURL, r), "stream_chunk_delay_ms": server.config.StreamChunkDelay.Milliseconds(), "stream_chunk_chars": server.config.StreamChunkChars, "response_timeout_seconds": int(server.config.ResponseTimeout.Seconds())})
+}
+
+func (server *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) {
+	days := 7
+	if raw := r.URL.Query().Get("days"); raw != "" {
+		switch raw {
+		case "1", "7", "30":
+			days, _ = strconv.Atoi(raw)
+		default:
+			writeAdminError(w, 400, "invalid_period", "请选择今天、近 7 天或近 30 天")
+			return
+		}
+	}
+	stats, err := server.service.Analytics(r.Context(), days)
+	if err != nil {
+		server.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, stats)
 }
 
 func (server *Server) adminEvents(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +217,11 @@ func (server *Server) adminAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", mediaType)
 	w.Header().Set("Cache-Control", "private,max-age=3600")
-	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("Content-Disposition", "attachment")
+	if strings.HasPrefix(mediaType, "image/") && mediaType != "image/svg+xml" {
+		w.Header().Set("Content-Disposition", "inline")
+	}
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	_, _ = w.Write(content)
 }
 func (server *Server) adminAppendChunk(w http.ResponseWriter, r *http.Request) {
@@ -232,7 +255,31 @@ func (server *Server) adminAppendChunk(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]any{"chunk": chunk, "created": created})
 }
 func (server *Server) adminCompleteRequest(w http.ResponseWriter, r *http.Request) {
-	item, err := server.service.CompleteRequest(r.Context(), r.PathValue("id"))
+	var payload struct {
+		Text       string       `json:"text"`
+		Files      []uploadFile `json:"files"`
+		OperatorID string       `json:"operator_id"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &payload) {
+		return
+	}
+	files, err := parseUploads(payload.Files)
+	if err != nil {
+		writeAdminError(w, 400, "invalid_attachment", err.Error())
+		return
+	}
+	id := r.PathValue("id")
+	if len(files) > 0 && !strings.HasPrefix(id, "guest_") {
+		writeAdminError(w, 400, "unsupported_source", "附件回复仅支持 Chat 访客")
+		return
+	}
+	if payload.OperatorID != "" {
+		if _, err := server.service.ClaimRequest(r.Context(), id, payload.OperatorID); err != nil {
+			server.writeRepositoryError(w, r, err)
+			return
+		}
+	}
+	item, err := server.service.CompleteRequest(r.Context(), id, domain.ReplyUpload{Text: payload.Text, Files: files})
 	if err != nil {
 		server.writeRepositoryError(w, r, err)
 		return
@@ -334,7 +381,7 @@ func (server *Server) adminSaveRequestDraft(w http.ResponseWriter, r *http.Reque
 }
 
 func adminRequest(item domain.HumanRequest, chunks []domain.StreamChunk, detail bool) map[string]any {
-	result := map[string]any{"id": item.ID, "model": item.Model, "preview": item.Preview, "status": item.Status, "mode": item.Mode, "source": item.Source, "conversation_id": item.ConversationID, "context_chars": item.ContextChars, "message_count": item.MessageCount, "system_count": item.SystemCount, "tool_count": item.ToolCount, "attachment_count": item.AttachmentCount, "stream_requested": item.StreamRequested, "stream_chunk_count": item.StreamChunkCount, "answer": item.Answer, "response": item.Response, "answer_source": item.AnswerSource, "auto_reply_label": item.AutoReplyLabel, "created_at": item.CreatedAt, "updated_at": item.UpdatedAt, "answered_at": item.AnsweredAt, "expires_at": item.ExpiresAt, "claim_owner": item.ClaimOwner, "claim_expires_at": item.ClaimExpiresAt, "client_online": item.ClientLastSeenAt > time.Now().Add(-20*time.Second).UnixMilli(), "read_at": item.ReadAt, "draft": item.Draft, "draft_updated_at": item.DraftUpdatedAt, "draft_device_id": item.DraftDeviceID}
+	result := map[string]any{"id": item.ID, "model": item.Model, "preview": item.Preview, "status": item.Status, "mode": item.Mode, "source": item.Source, "conversation_id": item.ConversationID, "context_chars": item.ContextChars, "message_count": item.MessageCount, "system_count": item.SystemCount, "tool_count": item.ToolCount, "attachment_count": item.AttachmentCount, "stream_requested": item.StreamRequested, "stream_chunk_count": item.StreamChunkCount, "answer": item.Answer, "response": item.Response, "answer_source": item.AnswerSource, "auto_reply_label": item.AutoReplyLabel, "created_at": item.CreatedAt, "updated_at": item.UpdatedAt, "answered_at": item.AnsweredAt, "expires_at": item.ExpiresAt, "claim_owner": item.ClaimOwner, "claim_expires_at": item.ClaimExpiresAt, "client_online": item.Status == domain.StatusPending && item.ClientLastSeenAt > time.Now().Add(-20*time.Second).UnixMilli(), "read_at": item.ReadAt, "draft": item.Draft, "draft_updated_at": item.DraftUpdatedAt, "draft_device_id": item.DraftDeviceID}
 	if detail {
 		result["messages"] = visibleMessages(item.ID, item.Messages)
 		result["tools"] = toolSummaries(item.Tools)
@@ -353,22 +400,33 @@ func visibleMessages(requestID string, messages []domain.Message) []domain.Messa
 		if message.Role == "assistant" && len(message.ToolCalls) > 0 {
 			continue
 		}
-		if message.Role == "user" {
+		var parts []map[string]any
+		_ = json.Unmarshal(message.Content, &parts)
+		for partIndex, part := range parts {
+			replaceAttachment(part, fmt.Sprintf("/admin/api/v1/requests/%s/attachments/%d/%d", requestID, messageIndex, partIndex))
+		}
+		if message.Role == "user" && !strings.HasPrefix(requestID, "guest_") {
 			text := domain.MessageText(message.Content)
 			clean := domain.CleanUserText(text)
-			if clean == "" {
-				continue
-			}
-			if clean != text {
-				encoded, _ := json.Marshal(clean)
-				message.Content = encoded
+			if clean != text || clean == "" {
+				kept := parts[:0]
+				for _, part := range parts {
+					if part["file"] != nil || part["image_url"] != nil {
+						kept = append(kept, part)
+					}
+				}
+				parts = kept
+				if len(parts) == 0 && clean == "" {
+					continue
+				}
+				if len(parts) == 0 {
+					message.Content, _ = json.Marshal(clean)
+				} else if clean != "" {
+					parts = append([]map[string]any{{"type": "text", "text": clean}}, parts...)
+				}
 			}
 		}
-		var parts []map[string]any
-		if json.Unmarshal(message.Content, &parts) == nil {
-			for partIndex := range parts {
-				replaceAttachment(parts[partIndex], fmt.Sprintf("/admin/api/v1/requests/%s/attachments/%d/%d", requestID, messageIndex, partIndex))
-			}
+		if len(parts) > 0 {
 			message.Content, _ = json.Marshal(parts)
 		}
 		result = append(result, message)

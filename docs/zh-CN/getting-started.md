@@ -2,11 +2,11 @@
 
 [English](../en/getting-started.md) · [简体中文](getting-started.md)
 
-这份教程把一台空白 Linux 服务器变成可通过 HTTPS 调用的 iamllm 实例。默认方案只使用 Docker、Caddy 和 SQLite，不需要 Supabase、Redis、PostgreSQL 或 Python。
+这份教程把一台空白 Linux 服务器变成可通过 HTTPS 调用的 CloseAI 实例。默认方案只使用 Docker、Caddy 和 SQLite，不需要 Supabase、Redis、PostgreSQL 或 Python。
 
-![iamllm 单机部署结构](../images/deployment.svg)
+![CloseAI 单机部署结构](../images/deployment.svg)
 
-图中所有服务都可以放在同一台机器：Caddy 负责 HTTPS 和即时转发 SSE，iamllm 负责协议、队列和后台，SQLite 数据保存在 Docker 卷中。
+图中所有服务都可以放在同一台机器：Caddy 负责 HTTPS 和即时转发 SSE，CloseAI 负责协议、队列和后台，SQLite 数据保存在 Docker 卷中。
 
 ## 1. 准备什么
 
@@ -23,7 +23,7 @@
 下载项目源码或克隆你自己的仓库，然后进入项目目录：
 
 ```bash
-cd iamllm
+cd closeai
 cp .env.production.example .env.production
 ```
 
@@ -47,28 +47,28 @@ openssl rand -hex 32
 把结果依次填入：
 
 ```dotenv
-IAMLLM_API_KEY=sk-...
-IAMLLM_ADMIN_API_TOKEN=...
-IAMLLM_ADMIN_PASSWORD=...
-IAMLLM_SESSION_SECRET=...
+CLOSEAI_API_KEY=sk-...
+CLOSEAI_ADMIN_API_TOKEN=...
+CLOSEAI_ADMIN_PASSWORD=...
+CLOSEAI_SESSION_SECRET=...
 ```
 
 这些值用途不同，不能复用：
 
 | 配置 | 用途 | 是否分享 |
 | --- | --- | --- |
-| `IAMLLM_API_KEY` | 无额度限制的环境总钥匙 | 否 |
-| `IAMLLM_ADMIN_API_TOKEN` | 管理 API 的紧急/自动化访问 | 否 |
-| `IAMLLM_ADMIN_PASSWORD` | 网页管理员首次登录 | 否 |
-| `IAMLLM_SESSION_SECRET` | 签发后台 session | 否 |
+| `CLOSEAI_API_KEY` | 无额度限制的环境总钥匙 | 否 |
+| `CLOSEAI_ADMIN_API_TOKEN` | 管理 API 的紧急/自动化访问 | 否 |
+| `CLOSEAI_ADMIN_PASSWORD` | 网页管理员首次登录 | 否 |
+| `CLOSEAI_SESSION_SECRET` | 签发后台 session | 否 |
 
 然后填写公开信息：
 
 ```dotenv
-IAMLLM_ADMIN_USERNAME=admin
-IAMLLM_MODEL_NAME=iam-human
-IAMLLM_PUBLIC_BASE_URL=https://llm.example.com
-IAMLLM_TIMEZONE=Asia/Shanghai
+CLOSEAI_ADMIN_USERNAME=admin
+CLOSEAI_MODEL_NAME=closeai
+CLOSEAI_PUBLIC_BASE_URL=https://llm.example.com
+CLOSEAI_TIMEZONE=Asia/Shanghai
 ```
 
 模型名是别人配置客户端时看到的标识，建议使用简短的小写英文、数字和连字符。公开地址不要以 `/v1` 结尾。
@@ -84,7 +84,7 @@ curl http://127.0.0.1:8000/health
 健康检查成功会返回服务状态。查看启动日志：
 
 ```bash
-docker compose logs -f --tail=100 iamllm
+docker compose logs -f --tail=100 closeai
 ```
 
 ### 本地与局域网监听的区别
@@ -94,10 +94,10 @@ Compose 默认把宿主机端口绑定到 `127.0.0.1:8000`。这意味着同一�
 临时进行局域网测试时，可以改为：
 
 ```bash
-IAMLLM_BIND_IP=0.0.0.0 docker compose up -d
+CLOSEAI_BIND_IP=0.0.0.0 docker compose up -d
 ```
 
-注意：Compose 的 `${IAMLLM_BIND_IP}` 插值读取当前 shell 或项目根目录的 `.env`，不会读取服务的 `env_file: .env.production`。因此只修改 `.env.production` 中的同名变量，不会改变宿主机端口绑定。
+注意：Compose 的 `${CLOSEAI_BIND_IP}` 插值读取当前 shell 或项目根目录的 `.env`，不会读取服务的 `env_file: .env.production`。因此只修改 `.env.production` 中的同名变量，不会改变宿主机端口绑定。
 
 ## 5. 配置 HTTPS
 
@@ -135,19 +135,19 @@ location / {
 
 ## 6. 完成首次设置
 
-打开 `https://llm.example.com/admin`，使用 `IAMLLM_ADMIN_USERNAME` 和 `IAMLLM_ADMIN_PASSWORD` 登录。
+打开 `https://llm.example.com/admin`，使用 `CLOSEAI_ADMIN_USERNAME` 和 `CLOSEAI_ADMIN_PASSWORD` 登录。
 
 建议按以下顺序设置：
 
 1. **服务与设备**：确认公开地址、模型标识和客户端可见资料；
 2. **自动回复**：配置建议工作时间之外的回复、常见问题和快捷话术；
 3. **API 密钥**：创建第一把托管 `sk-` 钥匙并保存；
-4. **Playground**：发一条测试消息；
+4. **访客聊天**：发一条测试消息；
 5. **会话工作台**：发送一段回复，再发送空白消息结束。
 
 完整托管 Key 只展示一次。丢失后不要尝试从数据库找回，直接撤销并生成新钥匙。
 
-![iamllm 真实会话工作台](../images/web-inbox.jpg)
+![CloseAI 真实会话工作台](../images/web-inbox.jpg)
 
 初次启动时队列为空是正常状态。保持页面打开并不影响 API；新请求到达后，左侧列表会自动更新。
 
@@ -156,40 +156,36 @@ location / {
 先读取模型列表：
 
 ```bash
-export IAMLLM_URL=https://llm.example.com
-export IAMLLM_KEY=sk-your-managed-key
+export CLOSEAI_URL=https://llm.example.com
+export CLOSEAI_KEY=sk-your-managed-key
 
-curl "$IAMLLM_URL/v1/models" \
-  -H "Authorization: Bearer $IAMLLM_KEY"
+curl "$CLOSEAI_URL/v1/models" \
+  -H "Authorization: Bearer $CLOSEAI_KEY"
 ```
 
 再发一个非流式请求：
 
 ```bash
-curl "$IAMLLM_URL/v1/chat/completions" \
-  -H "Authorization: Bearer $IAMLLM_KEY" \
+curl "$CLOSEAI_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $CLOSEAI_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "iam-human",
+    "model": "closeai",
     "messages": [{"role": "user", "content": "请回复：部署成功"}]
   }'
 ```
 
 命令会等待后台人工回答。要观察每一段输出，加入 `-N` 并在 JSON 中设置 `"stream": true`。
 
-![iamllm 真实 Playground](../images/web-playground.jpg)
+![CloseAI 访客聊天](../images/web-playground.jpg)
 
-如果不想先写 curl，可以直接打开 `/playground`。它使用当前服务的模型和管理员会话，适合验证“发问 → 进入队列 → 人工回答 → 流式返回”整个链路。
+如果不想先写 curl，可以直接打开 `/chat`。访客无需管理员账号，可用昵称发送文字、图片和文件，适合验证“发问 → 进入队列 → 人工回答 → 流式返回”整个链路。
 
 ## 8. 连接手机
 
-在网页“服务与设备”选择“连接新设备”，页面会生成包含以下信息的二维码：
+在网页「服务与设备 → 连接新设备」生成二维码，用手机 App 扫描。二维码携带当前实例的地址和 8 位一次性配对码。配对码有效期为 10 分钟，每台配对设备都有独立的登录凭据，可在后台单独撤销。
 
-- 当前实例的 HTTPS 地址；
-- 8 位一次性配对码；
-- 10 分钟有效期。
-
-Flutter 应用扫码后会自动填写地址并配对。每台设备都有独立且可撤销的 refresh token；移除设备不会影响模型 API Key。
+首次打开 iPhone App 时，如果系统询问是否允许联网，请允许。遇到域名暂时无法解析时，App 会保留刚扫到的码并自动重试；等待结束后也可点「用刚才的二维码重试」。如果页面提示配对码过期，请在网页生成新码。
 
 移动端运行和上架配置见 [Flutter 手机管理端](flutter-mobile.md)。
 

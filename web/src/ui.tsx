@@ -8,15 +8,7 @@ export type IconName =
   | "plus" | "shield" | "clock" | "back" | "send" | "check" | "bell";
 
 export function LogoMark({ size = 40 }: { size?: number }) {
-  return (
-    <svg className="logoMark" width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="iamllm">
-      <rect width="512" height="512" rx="112" fill="#111A16" />
-      <path fill="#F7F8F3" d="M112 76h288c42 0 76 34 76 76v176c0 42-34 76-76 76H258l-106 72v-72h-40c-42 0-76-34-76-76V152c0-42 34-76 76-76Z" />
-      <circle cx="256" cy="174" r="30" fill="#111A16" />
-      <path d="M256 234v70" fill="none" stroke="#111A16" strokeWidth="38" strokeLinecap="round" />
-      <path d="M120 334h82l27-41 42 75 31-56 28 22h62" fill="none" stroke="#B9E83F" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <img className="logoMark" width={size} height={size} src="/favicon.svg?v=closeai" alt="CloseAI" />;
 }
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
@@ -71,11 +63,12 @@ export function ConversationEmpty({ filter }: { filter: string }) {
 }
 
 export function stateLabel(item: RequestItem) {
+  if (item.answer_source === "guest_stop") return "访客已停止";
   return item.status === "pending" ? "待处理" : item.status === "answered" ? "已回答" : "已过期";
 }
 
 export function sourceLabel(source: string) {
-  return ({ openai_chat: "OpenAI Chat", openai_responses: "OpenAI Responses", anthropic_messages: "Claude Messages", gemini_generate: "Gemini", human_job: "Human Job", web_chat: "Playground", api: "API 联调" } as Record<string, string>)[source] || source;
+  return ({ openai_chat: "OpenAI Chat", openai_responses: "OpenAI Responses", anthropic_messages: "Claude Messages", gemini_generate: "Gemini", human_job: "Human Job", web_chat: "网页调试", guest_chat: "访客聊天", api: "API 联调" } as Record<string, string>)[source] || source;
 }
 
 export function relative(value: number) {

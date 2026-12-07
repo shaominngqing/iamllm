@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iamllm_mobile/models.dart';
-import 'package:iamllm_mobile/pairing_payload.dart';
+import 'package:closeai_mobile/models.dart';
+import 'package:closeai_mobile/pairing_payload.dart';
 
 void main() {
   test('request summary decodes safely', () {
@@ -55,7 +55,7 @@ void main() {
 
   test('pairing QR carries the instance URL and one-time code', () {
     final payload = PairingPayload.parse(
-      'iamllm://pair?server=https%3A%2F%2Fhuman.example.com%2F&code=12345678',
+      'closeai://pair?server=https%3A%2F%2Fhuman.example.com%2F&code=12345678',
     );
 
     expect(payload?.server, 'https://human.example.com');
@@ -66,13 +66,13 @@ void main() {
     expect(PairingPayload.parse('https://example.com'), isNull);
     expect(
       PairingPayload.parse(
-        'iamllm://pair?server=file%3A%2F%2Ftmp&code=12345678',
+        'closeai://pair?server=file%3A%2F%2Ftmp&code=12345678',
       ),
       isNull,
     );
     expect(
       PairingPayload.parse(
-        'iamllm://pair?server=https%3A%2F%2Fexample.com&code=1234',
+        'closeai://pair?server=https%3A%2F%2Fexample.com&code=1234',
       ),
       isNull,
     );
